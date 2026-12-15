@@ -15678,6 +15678,7 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
       or reason == "BOT_LIMIT"
       or reason == "PARTIAL"
       or reason == "FAILED"
+      or (reason == "RAID_DPS_HOLD" and countsValid and matched > 0 and failed == matched)
 
     if not isValidStateToken(token)
         or not audienceValid
@@ -15705,6 +15706,11 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
       status = "empty"
     elseif succeeded > 0 then
       status = "partial"
+    end
+
+    if reason == "RAID_DPS_HOLD" then
+      Comm.ShowSystemMessage("[MultiBot] " .. L("attack.order.raid_dps_hold",
+        "Attack order refused: the raid DPS hold is active."))
     end
 
     Comm._FinishGroupOrderCommand(token, {

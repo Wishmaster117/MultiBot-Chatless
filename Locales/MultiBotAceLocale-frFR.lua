@@ -4,6 +4,7 @@ if type(register) ~= "function" then
 end
 
 local frFRValues = {
+  ["attack.order.raid_dps_hold"] = "Ordre d’attaque refusé : la pause DPS du raid est active.",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "Utilisation : /mbdebug enchant [bot] (ou cibler un bot)",
   ["debug.enchant.bridge_unavailable"] = "Le Bridge est indisponible.",
