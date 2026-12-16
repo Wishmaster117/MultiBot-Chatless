@@ -792,6 +792,10 @@ local function getInventoryItemActionReason(reason)
         return ""
     end
 
+    if reason == "TRADE_ACTIVE" then
+        return MultiBot.L("spellbook.cast.reason.TRADE_ACTIVE", "the bot is trading")
+    end
+
     local fallback = inventoryItemL(
         "inventory.item_action.reason.UNKNOWN",
         "The server returned an unknown item-action error."
