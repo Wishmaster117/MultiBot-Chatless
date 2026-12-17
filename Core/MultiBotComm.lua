@@ -8993,11 +8993,21 @@ function Comm.RunInventoryItemAction(name, action, itemId, count, callback, opti
     if pending then
       safeDelay(INVENTORY_ITEM_SELL_TIMEOUT_SECONDS, function()
         if state.inventoryItemActions[token] ~= pending then return end
-        state.inventoryItemActions[token] = nil
+        -- Warn once but keep the token for a late receipt. Never retry the sale
+        -- or complete the caller's callback twice.
+        pending.saleTimedOut = true
+        local callback = pending.callback
+        pending.callback = nil
+        local receiptGraceSeconds = 25
+        safeDelay(receiptGraceSeconds, function()
+          if state.inventoryItemActions[token] == pending then
+            state.inventoryItemActions[token] = nil
+          end
+        end)
         if MultiBot.OnBridgeInventoryItemActionResult then
           MultiBot.OnBridgeInventoryItemActionResult(name, action, 0, "ERR", "TIMEOUT", 0, pending)
         end
-        if pending.callback then pending.callback(name, action, 0, "ERR", "TIMEOUT", 0, pending) end
+        if callback then callback(name, action, 0, "ERR", "TIMEOUT", 0, pending) end
       end)
     end
   end
@@ -14175,6 +14185,7 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
             or not parseBoundedInteger(rawCount, 0, 4294967295)
             or not ((result == "OK" and reason == "OK" and moved > 0)
               or (result == "ERR" and reason ~= "" and reason ~= "OK")) then
+          if command.saleTimedOut then return true end
           botName, action, itemId = command.botName, command.action, 0
           result, reason, moved = "ERR", "RESPONSE_MISMATCH", 0
         end
