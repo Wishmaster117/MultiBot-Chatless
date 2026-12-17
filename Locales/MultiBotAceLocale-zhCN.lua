@@ -4,6 +4,25 @@ if type(register) ~= "function" then
 end
 
 local zhCNValues = {
+  ["gathering.menu"] = "采集提醒",
+  ["gathering.enabled"] = "启用已开启采集的队伍机器人的提醒",
+  ["gathering.mining"] = "采矿",
+  ["gathering.herbs"] = "草药学",
+  ["gathering.coords"] = "显示坐标",
+  ["gathering.waypoints"] = "自动添加 TomTom 路径点",
+  ["gathering.sound"] = "提示音",
+  ["gathering.unavailable"] = "需要连接兼容的 Bridge。",
+  ["gathering.off"] = "此服务器已禁用采集提醒。",
+  ["gathering.missing"] = "TomTom 不可用。",
+  ["gathering.alert"] = "%s 发现了%s，距离 %d 码，方向：%s。%s",
+  ["gathering.dir0"] = "北",
+  ["gathering.dir1"] = "西北",
+  ["gathering.dir2"] = "西",
+  ["gathering.dir3"] = "西南",
+  ["gathering.dir4"] = "南",
+  ["gathering.dir5"] = "东南",
+  ["gathering.dir6"] = "东",
+  ["gathering.dir7"] = "东北",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "用法：/mbdebug enchant [机器人]（或选中机器人）",
   ["debug.enchant.bridge_unavailable"] = "Bridge 不可用。",

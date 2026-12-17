@@ -4,6 +4,25 @@ if type(register) ~= "function" then
 end
 
 local esESValues = {
+  ["gathering.menu"] = "Avisos de recolección",
+  ["gathering.enabled"] = "Activar avisos de bots del grupo con recolección activa",
+  ["gathering.mining"] = "Minería",
+  ["gathering.herbs"] = "Herboristería",
+  ["gathering.coords"] = "Mostrar coordenadas",
+  ["gathering.waypoints"] = "Puntos automáticos de TomTom",
+  ["gathering.sound"] = "Sonido de aviso",
+  ["gathering.unavailable"] = "Se necesita una conexión a un Bridge compatible.",
+  ["gathering.off"] = "Los avisos están desactivados en este servidor.",
+  ["gathering.missing"] = "TomTom no está disponible.",
+  ["gathering.alert"] = "%s ha encontrado %s a %d m al %s. %s",
+  ["gathering.dir0"] = "norte",
+  ["gathering.dir1"] = "noroeste",
+  ["gathering.dir2"] = "oeste",
+  ["gathering.dir3"] = "suroeste",
+  ["gathering.dir4"] = "sur",
+  ["gathering.dir5"] = "sureste",
+  ["gathering.dir6"] = "este",
+  ["gathering.dir7"] = "noreste",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "Uso: /mbdebug enchant [bot] (o seleccionar un bot)",
   ["debug.enchant.bridge_unavailable"] = "El Bridge no está disponible.",

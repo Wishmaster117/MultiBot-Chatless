@@ -4,6 +4,25 @@ if type(register) ~= "function" then
 end
 
 local koKRValues = {
+  ["gathering.menu"] = "채집 알림",
+  ["gathering.enabled"] = "채집이 활성화된 파티 봇의 알림 켜기",
+  ["gathering.mining"] = "채광",
+  ["gathering.herbs"] = "약초채집",
+  ["gathering.coords"] = "좌표 표시",
+  ["gathering.waypoints"] = "TomTom 경유지 자동 설정",
+  ["gathering.sound"] = "알림음",
+  ["gathering.unavailable"] = "호환되는 Bridge 연결이 필요합니다.",
+  ["gathering.off"] = "서버에서 채집 알림이 꺼져 있습니다.",
+  ["gathering.missing"] = "TomTom을 사용할 수 없습니다.",
+  ["gathering.alert"] = "%s 발견: %s, 거리 %d미터, 방향 %s. %s",
+  ["gathering.dir0"] = "북쪽",
+  ["gathering.dir1"] = "북서쪽",
+  ["gathering.dir2"] = "서쪽",
+  ["gathering.dir3"] = "남서쪽",
+  ["gathering.dir4"] = "남쪽",
+  ["gathering.dir5"] = "남동쪽",
+  ["gathering.dir6"] = "동쪽",
+  ["gathering.dir7"] = "북동쪽",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "사용법: /mbdebug enchant [봇] (또는 봇을 대상으로 선택)",
   ["debug.enchant.bridge_unavailable"] = "Bridge를 사용할 수 없습니다.",

@@ -1,4 +1,5 @@
 ## Interface: 30300
+## OptionalDeps: TomTom
 ## Version: 4.0
 ## Title: MultiBot
 ## Notes: User Interface for Playerbot
@@ -98,6 +99,7 @@ UI\MultiBotFormationUI.lua
 UI\MultiBotFleeUI.lua
 UI\MultiBotUnitsFilterUI.lua
 UI\MultiBotUnitsRosterUI.lua
+UI\MultiBotGatheringUI.lua
 UI\MultiBotUnitsRootUI.lua
 UI\MultiBotLootMasterUI.lua
 UI\MultiBotBeastUI.lua

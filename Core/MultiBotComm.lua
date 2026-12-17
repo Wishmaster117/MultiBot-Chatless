@@ -70,6 +70,7 @@ local CAPABILITY_STATE_FIELDS = {
   [TALENT_SPEC_APPLY_CAPABILITY] = "talentSpecApplyCapable",
   ["GLYPH_EQUIP_V1"] = "glyphEquipCapable",
   [CRAFT_RECIPE_TARGET_CAPABILITY] = "craftRecipeTargetCapable",
+  ["GATHERING_ALERTS_V1"] = "gatheringCapable",
   [LOOT_RULE_ITEM_CAPABILITY] = "lootRuleItemCapable",
   [ALT_ROSTER_CAPABILITY] = "altRosterCapable",
   [BOT_LIFECYCLE_CAPABILITY] = "botLifecycleCapable",
@@ -12402,6 +12403,7 @@ local function finishCapabilityResolution(state, debugOpcode, payload)
   state.capabilityFallbackDeadline = 0
   state.capabilityFallbackGeneration = 0
   state.capabilitiesResolved = true
+  if state.gatheringCapable then MultiBot.Gathering.Sync() end
   debugPrint("ADDON:RX", debugOpcode, payload or "")
   flushPendingStateRefreshes()
   if MultiBot and type(MultiBot.rewardOnBridgeCapabilityReady) == "function" then
@@ -13037,6 +13039,14 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
   local state = ensureBridgeState()
   local opcode, payload = splitOnce(message or "", "~")
   opcode = string.upper(trim(opcode))
+
+  if opcode == "GATHERING_ALERT" then
+    MultiBot.Gathering.Alert(splitFields(payload), urlDecodeFieldStrict)
+    return true
+  elseif opcode == "GATHERING_PREFS_ACK" then
+    MultiBot.Gathering.Acknowledge(payload)
+    return true
+  end
 
   if Comm._HandleEquipObservePacket(opcode, payload, state) then
     return true
