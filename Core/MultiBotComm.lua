@@ -9007,7 +9007,7 @@ function Comm.RunInventoryItemAction(name, action, itemId, count, callback, opti
         if MultiBot.OnBridgeInventoryItemActionResult then
           MultiBot.OnBridgeInventoryItemActionResult(name, action, 0, "ERR", "TIMEOUT", 0, pending)
         end
-        if callback then callback(name, action, 0, "ERR", "TIMEOUT", 0, pending) end
+        if timeoutCallback then timeoutCallback(name, action, 0, "ERR", "TIMEOUT", 0, pending) end
       end)
     end
   end
