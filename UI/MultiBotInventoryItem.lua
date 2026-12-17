@@ -353,6 +353,7 @@ reportInventoryDestroySendFailure = function()
 end
 
 local function isInventoryProtectedKey(item)
+    if item and item.isKey then return true end
     return MultiBot.isInside(item and item.info or "", "%f[%a][Kk]ey%f[%A]")
 end
 
@@ -998,10 +999,12 @@ local function cloneInventoryExactItem(sourceItem, location)
 
     item.id = itemId
     item.icon = item.icon or GetItemIcon(numericItemId)
-    item.name = item.name or itemName or ("Item " .. itemId)
+    item.name = item.name or itemName or string.format(MultiBot.L("invSnapshot.item"), itemId)
     item.link = item.link or itemLink or item.name
-    item.rare = item.rare or resolveInventoryItemRarity(itemRare)
-    item.classID = item.classID or itemClassID
+    item.rare = location.quality or resolveInventoryItemRarity(itemRare)
+    item.classID = location.classID or itemClassID
+    item.guidCounter = location.guidCounter
+    item.isKey = location.isKey
     item.type = item.type or itemType
 
     local count = math.max(1, tonumber(location.count or 1) or 1)

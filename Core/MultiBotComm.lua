@@ -51,6 +51,7 @@ local CAPABILITY_STATE_FIELDS = {
   ["EQUIP_OBSERVE_V1"] = "equipObserveCapable",
   ["EQUIP_EVENTS_V1"] = "equipEventsCapable",
   [INVENTORY_EXACT_CAPABILITY] = "inventoryExactCapable",
+  ["INVENTORY_V2"] = "inventoryV2Capable",
   [INVENTORY_ITEM_MOVE_CAPABILITY] = "inventoryItemMoveCapable",
   [INVENTORY_ITEM_TRADE_CAPABILITY] = "inventoryItemTradeCapable",
   [INVENTORY_ITEM_DEPOSIT_EXACT_CAPABILITY] = "inventoryItemDepositExactCapable",
@@ -194,17 +195,6 @@ local function trim(value)
   end
 
   return value:gsub("^%s+", ""):gsub("%s+$", "")
-end
-
-local function isInventoryViewCurrent(name)
-  local inventory = MultiBot and MultiBot.inventory or nil
-  if not inventory or not inventory.IsVisible or not inventory:IsVisible() then
-    return true
-  end
-
-  local activeName = trim(inventory.name)
-  name = trim(name)
-  return activeName == "" or name == "" or string.lower(activeName) == string.lower(name)
 end
 
 local function splitOnce(value, separator)
@@ -503,8 +493,6 @@ local function ensureBridgeState()
   state.talentSpecActive = state.talentSpecActive or nil
   state.bootstrapPending = state.bootstrapPending or false
   state.bootstrapDeadline = state.bootstrapDeadline or 0
-  state.inventorySeq = state.inventorySeq or 0
-  state.inventoryActive = state.inventoryActive or nil
   state.inventoryExactSeq = state.inventoryExactSeq or 0
   state.inventoryExactActive = state.inventoryExactActive or nil
   state.inventoryExactSnapshots = state.inventoryExactSnapshots or {}
@@ -2619,6 +2607,7 @@ state.spellbookIgnoreCapable = false
     state.outfitFramingCapable = false
     state.inventoryCapable = false
     state.inventoryExactCapable = false
+    state.inventoryV2Capable = false
     state.inventoryItemMoveCapable = false
     state.inventoryItemTradeCapable = false
     state.inventoryItemDepositExactCapable = false
@@ -6304,62 +6293,66 @@ end
 -- MB_ISSUE33_SELF_BOT_V1_END
 
 function Comm.RequestInventory(name)
-  local state = ensureBridgeState()
-  name = trim(name)
-  if name == "" or not state.connected or state.inventoryCapable ~= true then
-    return false
-  end
-  if not isInventoryViewCurrent(name) then
-    return false
-  end
+  return Comm.RequestInventoryExact(name) and true or false
+end
 
-  state.inventorySeq = (tonumber(state.inventorySeq) or 0) + 1
-  local token = tostring(math.floor(safeNow() * 1000)) .. "-" .. tostring(state.inventorySeq)
-  state.inventoryActive = {
-    botName = name,
-    botNameKey = string.lower(name),
-    token = token,
-    startedAt = safeNow(),
-    begun = false,
-    summaryReceived = false,
-  }
-
-  if not Comm.Send("GET", "INVENTORY~" .. name .. "~" .. token) then
-    state.inventoryActive = nil
-    return false
+function Comm._FailInventoryV2(state, active, reason)
+  if state.inventoryExactActive ~= active then return end
+  state.inventoryExactActive = nil
+  state.lastError = "INV_EXACT_" .. reason
+  local view = MultiBot.inventory
+  if not view or not view:IsVisible() or view.name ~= active.botName then return end
+  local key = "incomplete"
+  if reason == "RATE_LIMIT" then
+    key = "busy"
+  elseif reason == "TIMEOUT" then
+    key = "timeout"
+  elseif reason == "UNAVAILABLE" or reason == "DISCONNECTED" then
+    key = "unavailable"
+  elseif reason == "NO_BOT" or reason == "FORBIDDEN" then
+    key = "denied"
+  elseif reason == "VERSION" then
+    key = "version"
   end
-
-  return true
+  view:invalidateSnapshot(key)
 end
 
 function Comm.RequestInventoryExact(name)
   local state = ensureBridgeState()
+  local view = MultiBot.inventory
   name = trim(name)
-  if name == "" or not state.connected or state.inventoryExactCapable ~= true then
-    return false
-  end
-  if not isInventoryViewCurrent(name) then
+  if name == "" or not view or not view:IsVisible() or view.name ~= name then
     return false
   end
 
   state.inventoryExactSeq = (tonumber(state.inventoryExactSeq) or 0) + 1
-  local token = tostring(math.floor(safeNow() * 1000)) .. "-invx-" .. tostring(state.inventoryExactSeq)
-  state.inventoryExactActive = {
-    botName = name,
-    botNameKey = string.lower(name),
-    token = token,
-    startedAt = safeNow(),
-    begun = false,
-    bags = {},
-    items = {},
-    itemsByPosition = {},
+  local token = tostring(math.floor(safeNow() * 1000)) .. "-inv2-" .. tostring(state.inventoryExactSeq)
+  local active = {
+    botName = name, token = token, begun = false,
+    bags = {}, items = {}, itemsByPosition = {}, identities = {}, containers = {},
   }
-
-  if not Comm.Send("GET", "INVENTORY_EXACT~" .. name .. "~" .. token) then
-    state.inventoryExactActive = nil
+  state.inventoryExactActive = active
+  state.inventoryExactSnapshots[string.lower(name)] = nil
+  view:invalidateSnapshot("loading")
+  if not state.connected or type(MultiBot.TimerAfter) ~= "function" then
+    Comm._FailInventoryV2(state, active, "UNAVAILABLE")
     return false
   end
-
+  if not state.inventoryV2Capable then
+    Comm._FailInventoryV2(state, active, "VERSION")
+    return false
+  end
+  if not Comm.Send("GET", "INVENTORY_V2~" .. name .. "~" .. token) then
+    Comm._FailInventoryV2(state, active, "UNAVAILABLE")
+    return false
+  end
+  if state.inventoryExactActive == active then
+    safeDelay(8, function()
+      if state.inventoryExactActive == active then
+        Comm._FailInventoryV2(state, active, "TIMEOUT")
+      end
+    end)
+  end
   return token
 end
 
@@ -9025,9 +9018,11 @@ function Comm.MarkDisconnected(reason)
   end
   state.botLifecycleCommands = {}
   -- MB_BOT_LIFECYCLE_DISCONNECT_CLEANUP_V1_END
-  state.inventoryActive = nil
   state.inventoryExactActive = nil
   state.inventoryExactSnapshots = {}
+  if MultiBot.inventory and MultiBot.inventory.invalidateSnapshot then
+    MultiBot.inventory:invalidateSnapshot("unavailable")
+  end
 
   local selfBotStatePending = state.selfBotStateActive
   local selfBotCommandPending = state.selfBotCommandActive
@@ -9329,6 +9324,7 @@ state.botWipeCapable = false
   state.outfitFramingCapable = false
   state.inventoryCapable = false
   state.inventoryExactCapable = false
+  state.inventoryV2Capable = false
   state.inventoryItemMoveCapable = false
   state.inventoryItemTradeCapable = false
   state.inventoryItemDepositExactCapable = false
@@ -11235,64 +11231,6 @@ function Comm.ApplyTalentSpecEndPayload(payload)
   return true
 end
 
-local function getActiveInventoryRequest(botName, token)
-  local state = ensureBridgeState()
-  local active = state.inventoryActive
-  if not active then
-    return nil
-  end
-
-  if trim(token) ~= trim(active.token) then
-    return nil
-  end
-
-  if string.lower(trim(botName)) ~= tostring(active.botNameKey or "") then
-    return nil
-  end
-  if not isInventoryViewCurrent(active.botName) then
-    state.inventoryActive = nil
-    return nil
-  end
-
-  return active
-end
-
-local function clearActiveInventoryRequest(botName, token)
-  local state = ensureBridgeState()
-  if getActiveInventoryRequest(botName, token) then
-    state.inventoryActive = nil
-  end
-end
-
-local function getActiveInventoryExactRequest(botName, token)
-  local state = ensureBridgeState()
-  local active = state.inventoryExactActive
-  if type(active) ~= "table" then
-    return nil
-  end
-
-  if trim(token) ~= trim(active.token) then
-    return nil
-  end
-
-  if string.lower(trim(botName)) ~= tostring(active.botNameKey or "") then
-    return nil
-  end
-  if not isInventoryViewCurrent(active.botName) then
-    state.inventoryExactActive = nil
-    return nil
-  end
-
-  return active
-end
-
-local function clearActiveInventoryExactRequest(botName, token)
-  local state = ensureBridgeState()
-  if getActiveInventoryExactRequest(botName, token) then
-    state.inventoryExactActive = nil
-  end
-end
-
 local function isWholeNumberInRange(value, minimum, maximum)
   value = tonumber(value)
   if not value or value ~= math.floor(value) then
@@ -11302,6 +11240,99 @@ local function isWholeNumberInRange(value, minimum, maximum)
     return nil
   end
   return value
+end
+
+-- One active token, one complete view. Never publish partial bag contents.
+function Comm._ReceiveInventoryV2(state, opcode, payload)
+  local active = state.inventoryExactActive
+  if not active then return end
+  local fields = splitFields(payload)
+  if fields[1] ~= active.botName or fields[2] ~= active.token then return end
+  local view = MultiBot.inventory
+  if not view or not view:IsVisible() or view.name ~= active.botName then
+    state.inventoryExactActive = nil
+    return
+  end
+  local function fail(reason)
+    Comm._FailInventoryV2(state, active, reason or "INCOMPLETE")
+  end
+  local function uint(i, limit)
+    local raw = fields[i]
+    if not raw or not raw:match("^%d+$") then return nil end
+    return isWholeNumberInRange(raw, 0, limit or 4294967295)
+  end
+  if opcode == "INV_EXACT_BEGIN" then
+    if active.begun or #fields ~= 2 then return fail() end
+    active.begun = true
+    return
+  end
+  if not active.begun then return fail() end
+  if opcode == "INV_EXACT_ERROR" then
+    return fail(#fields == 3 and fields[3] or "INCOMPLETE")
+  end
+  if opcode == "INV_EXACT_END" then
+    if #fields ~= 2 or not active.summary then return fail() end
+    local snapshot = {
+      botName = active.botName, token = active.token, receivedAt = safeNow(),
+      bags = active.bags, items = active.items, itemsByPosition = active.itemsByPosition,
+      summary = active.summary,
+    }
+    state.inventoryExactActive = nil
+    state.inventoryExactSnapshots[string.lower(active.botName)] = snapshot
+    state.lastError = nil
+    MultiBot.OnBridgeInventoryExactSnapshot(active.botName, snapshot)
+    return
+  end
+  if active.summary then return fail() end
+  if opcode == "INV_BAG" then
+    local kind, bag, start, count, id = fields[3], uint(4, 255), uint(5, 255), uint(6, 255), uint(7)
+    if #fields ~= 7 or not bag or not start or not count or not id or #active.items > 0 then return fail() end
+    -- WotLK: backpack and keyring share bag 255 but have disjoint slot ranges.
+    local valid = (kind == "BACKPACK" and bag == 255 and start == 23 and count == 16 and id == 0)
+        or (kind == "KEYRING" and bag == 255 and start == 86 and count <= 32 and id == 0)
+        or (kind == "BAG" and bag >= 19 and bag <= 22 and start == 0 and ((count == 0) == (id == 0)))
+    local key = kind .. ":" .. bag
+    if not valid or active.containers[key] then return fail() end
+    local entry = { kind = kind, bag = bag, slotStart = start, slotCount = count, itemId = id }
+    active.containers[key] = entry
+    table.insert(active.bags, entry)
+    return
+  end
+  if opcode == "INV_ITEM_LOC" then
+    local bag, slot, id, count = uint(3, 255), uint(4, 255), uint(5), uint(6)
+    local bound, guid, classID, quality = fields[7], fields[8], uint(9, 255), uint(10, 7)
+    if #fields ~= 11 or (fields[11] ~= "0" and fields[11] ~= "1") or #active.bags ~= 6 or not bag or not slot or not id or id == 0 or not count or count == 0
+        or (bound ~= "0" and bound ~= "1") or not guid:match("^[1-9]%d*$") or #guid > 20
+        or not classID or not quality or active.identities[guid] then return fail() end
+    local kind = bag == 255 and (slot >= 86 and "KEYRING" or "BACKPACK") or "BAG"
+    local entry = active.containers[kind .. ":" .. bag]
+    local key = bag .. ":" .. slot
+    if not entry or slot < entry.slotStart or slot >= entry.slotStart + entry.slotCount
+        or active.itemsByPosition[key] then return fail() end
+    local item = { bag = bag, slot = slot, itemId = id, count = count, soulbound = bound == "1",
+        isKey = fields[11] == "1", guidCounter = guid, classID = classID, quality = quality }
+    active.identities[guid] = true
+    active.itemsByPosition[key] = item
+    table.insert(active.items, item)
+    if kind ~= "KEYRING" then active.used = (active.used or 0) + 1 end
+    return
+  end
+  if opcode == "INV_TOTALS" then
+    local money = uint(3)
+    if #fields ~= 5 or not money or uint(4) ~= 6 or #active.bags ~= 6 or uint(5) ~= #active.items then
+      return fail()
+    end
+    local total = 0
+    for _, entry in ipairs(active.bags) do
+      if entry.kind ~= "KEYRING" then total = total + entry.slotCount end
+    end
+    active.summary = {
+      gold = math.floor(money / 10000), silver = math.floor(money / 100) % 100,
+      copper = money % 100, bagUsed = active.used or 0, bagTotal = total,
+    }
+    return
+  end
+  return fail()
 end
 
 local function getActiveBankRequest(botName, token)
@@ -11352,10 +11383,6 @@ local function clearActiveGuildBankRequest(botName, token)
   if getActiveGuildBankRequest(botName, token) then
     state.guildBankActive = nil
   end
-end
-
-local function getInventoryFrame()
-  return MultiBot and MultiBot.inventory or nil
 end
 
 local function getActiveSpellbookRequest(botName, token)
@@ -13513,286 +13540,9 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
     return Comm.ApplyGameObjectDonePayload(payload)
   end
 
-  if opcode == "INV_EXACT_BEGIN" then
-    local botName, token = splitOnce(payload or "", "~")
-    state.connected = true
-    state.lastError = nil
-
-    local active = getActiveInventoryExactRequest(botName, token)
-    if active then
-      if active.begun then
-        active.integrityError = "DUPLICATE_BEGIN"
-        state.lastError = "INV_EXACT_DUPLICATE_BEGIN"
-      else
-        active.begun = true
-        active.integrityError = nil
-        active.bags = {}
-        active.items = {}
-        active.itemsByPosition = {}
-      end
-    end
-
-    return true
-  end
-
-  if opcode == "INV_BAG" then
-    local fields = splitFields(payload or "")
-    state.connected = true
-    state.lastError = nil
-
-    if #fields ~= 7 then
-      local active = #fields >= 2 and getActiveInventoryExactRequest(trim(fields[1]), trim(fields[2])) or nil
-      if active then
-        active.integrityError = "INV_BAG_BAD_FIELD_COUNT"
-      end
-      state.lastError = "INV_BAG_BAD_FIELD_COUNT"
-      return true
-    end
-
-    local botName = trim(fields[1])
-    local token = trim(fields[2])
-    local kind = trim(fields[3])
-    local bag = isWholeNumberInRange(fields[4], 0, 255)
-    local slotStart = isWholeNumberInRange(fields[5], 0, 255)
-    local slotCount = isWholeNumberInRange(fields[6], 0, 255)
-    local bagItemId = isWholeNumberInRange(fields[7], 0, 4294967295)
-    local active = getActiveInventoryExactRequest(botName, token)
-
-    if not active then
-      return true
-    end
-    if not active.begun then
-      active.integrityError = "FRAME_BEFORE_BEGIN"
-      state.lastError = "INV_BAG_BEFORE_BEGIN"
-      return true
-    end
-
-    if (kind ~= "BACKPACK" and kind ~= "BAG" and kind ~= "KEYRING")
-        or bag == nil or slotStart == nil or slotCount == nil or bagItemId == nil then
-      active.integrityError = "INV_BAG_BAD_FIELDS"
-      state.lastError = "INV_BAG_BAD_FIELDS"
-      return true
-    end
-
-    local entry = {
-      kind = kind,
-      bag = bag,
-      slotStart = slotStart,
-      slotCount = slotCount,
-      itemId = bagItemId,
-    }
-    table.insert(active.bags, entry)
-    return true
-  end
-
-  if opcode == "INV_ITEM_LOC" then
-    local fields = splitFields(payload or "")
-    state.connected = true
-    state.lastError = nil
-
-    if #fields ~= 7 then
-      local active = #fields >= 2 and getActiveInventoryExactRequest(trim(fields[1]), trim(fields[2])) or nil
-      if active then
-        active.integrityError = "INV_ITEM_LOC_BAD_FIELD_COUNT"
-      end
-      state.lastError = "INV_ITEM_LOC_BAD_FIELD_COUNT"
-      return true
-    end
-
-    local botName = trim(fields[1])
-    local token = trim(fields[2])
-    local bag = isWholeNumberInRange(fields[3], 0, 255)
-    local slot = isWholeNumberInRange(fields[4], 0, 255)
-    local itemId = isWholeNumberInRange(fields[5], 1, 4294967295)
-    local count = isWholeNumberInRange(fields[6], 1, 4294967295)
-    local soulbound = trim(fields[7])
-    local active = getActiveInventoryExactRequest(botName, token)
-
-    if not active then
-      return true
-    end
-    if not active.begun then
-      active.integrityError = "FRAME_BEFORE_BEGIN"
-      state.lastError = "INV_ITEM_LOC_BEFORE_BEGIN"
-      return true
-    end
-
-    if bag == nil or slot == nil or itemId == nil or count == nil or (soulbound ~= "0" and soulbound ~= "1") then
-      active.integrityError = "INV_ITEM_LOC_BAD_FIELDS"
-      state.lastError = "INV_ITEM_LOC_BAD_FIELDS"
-      return true
-    end
-
-    local positionKey = tostring(bag) .. ":" .. tostring(slot)
-    if active.itemsByPosition[positionKey] then
-      active.integrityError = "DUPLICATE_ITEM_POSITION"
-      state.lastError = "INV_ITEM_LOC_DUPLICATE_POSITION"
-      return true
-    end
-
-    local item = {
-      bag = bag,
-      slot = slot,
-      itemId = itemId,
-      count = count,
-      soulbound = soulbound == "1",
-    }
-    table.insert(active.items, item)
-    active.itemsByPosition[positionKey] = item
-    return true
-  end
-
-  if opcode == "INV_EXACT_ERROR" then
-    local botName, rest = splitOnce(payload or "", "~")
-    local token, reason = splitOnce(rest or "", "~")
-    state.connected = true
-
-    local active = getActiveInventoryExactRequest(botName, token)
-    if active then
-      if not active.begun then
-        active.integrityError = "FRAME_BEFORE_BEGIN"
-        state.lastError = "INV_EXACT_ERROR_BEFORE_BEGIN"
-      else
-        reason = trim(reason)
-        active.integrityError = reason ~= "" and reason or "FAILED"
-        state.lastError = "INV_EXACT_" .. active.integrityError
-      end
-    end
-    return true
-  end
-
-  if opcode == "INV_EXACT_END" then
-    local botName, token = splitOnce(payload or "", "~")
-    state.connected = true
-
-    local active = getActiveInventoryExactRequest(botName, token)
-    if active and active.begun and not active.integrityError then
-      local snapshot = {
-        botName = active.botName,
-        token = active.token,
-        receivedAt = safeNow(),
-        bags = active.bags or {},
-        items = active.items or {},
-        itemsByPosition = active.itemsByPosition or {},
-      }
-      state.inventoryExactSnapshots[active.botNameKey] = snapshot
-      state.lastError = nil
-
-      if MultiBot.OnBridgeInventoryExactSnapshot then
-        MultiBot.OnBridgeInventoryExactSnapshot(active.botName, snapshot)
-      end
-    elseif active then
-      state.lastError = "INV_EXACT_" .. tostring(active.integrityError or "INCOMPLETE")
-    end
-
-    clearActiveInventoryExactRequest(botName, token)
-    return true
-  end
-
-  if opcode == "INV_BEGIN" then
-    local botName, token = splitOnce(payload or "", "~")
-    state.connected = true
-    state.lastError = nil
-
-    local active = getActiveInventoryRequest(botName, token)
-    if active then
-      active.begun = true
-      local inventory = getInventoryFrame()
-      if inventory and inventory.beginPayload then
-        inventory:beginPayload(trim(botName))
-      end
-    end
-
-    return true
-  end
-
-  if opcode == "INV_SUMMARY" then
-    local botName, rest = splitOnce(payload or "", "~")
-    local token, rest2 = splitOnce(rest or "", "~")
-    local gold, rest3 = splitOnce(rest2 or "", "~")
-    local silver, rest4 = splitOnce(rest3 or "", "~")
-    local copper, rest5 = splitOnce(rest4 or "", "~")
-    local bagUsed, bagTotal = splitOnce(rest5 or "", "~")
-
-    state.connected = true
-    state.lastError = nil
-
-    local active = getActiveInventoryRequest(botName, token)
-    if active then
-      active.summaryReceived = true
-      local inventory = getInventoryFrame()
-      if inventory and inventory.applySummaryData then
-        inventory:applySummaryData({
-          gold = tonumber(gold or "0") or 0,
-          silver = tonumber(silver or "0") or 0,
-          copper = tonumber(copper or "0") or 0,
-          bagUsed = tonumber(bagUsed or "0") or 0,
-          bagTotal = tonumber(bagTotal or "0") or 0,
-        })
-      end
-    end
-
-    return true
-  end
-
-  if opcode == "INV_ITEM" then
-    local botName, rest = splitOnce(payload or "", "~")
-    local token, encodedLine = splitOnce(rest or "", "~")
-
-    state.connected = true
-    state.lastError = nil
-
-    if getActiveInventoryRequest(botName, token) then
-      local inventory = getInventoryFrame()
-      local itemsFrame = inventory and inventory.frames and inventory.frames.Items or nil
-      if itemsFrame and itemsFrame.addChatItem then
-        itemsFrame:addChatItem(urlDecodeField(encodedLine))
-        if itemsFrame.updateCanvas then
-          itemsFrame:updateCanvas()
-        end
-      end
-    end
-
-    return true
-  end
-
-  if opcode == "INV_END" then
-    local botName, token = splitOnce(payload or "", "~")
-    state.connected = true
-    state.lastError = nil
-
-    local active = getActiveInventoryRequest(botName, token)
-    if active then
-      local inventory = getInventoryFrame()
-      if not active.summaryReceived then
-        state.lastError = "INV_UNAVAILABLE"
-        local isCurrentVisible = inventory and inventory.IsVisible and inventory:IsVisible()
-            and string.lower(trim(inventory.name)) == string.lower(trim(botName))
-        if isCurrentVisible then
-          if inventory.Hide then
-            inventory:Hide()
-          end
-          Comm.ShowSystemMessage(string.format(
-            L("inventory.unavailable.bot", "[MultiBot] Cannot access %s's inventory. The bot may be on another map, too far away, or unavailable."),
-            trim(botName)))
-        end
-      else
-        local itemsFrame = inventory and inventory.frames and inventory.frames.Items or nil
-        if itemsFrame then
-          if itemsFrame.updateCanvas then
-            itemsFrame:updateCanvas()
-          end
-          if itemsFrame.updateLayout then
-            itemsFrame:updateLayout()
-          end
-        end
-        if inventory and inventory.endPayload then
-          inventory:endPayload(trim(botName))
-        end
-      end
-    end
-
-    clearActiveInventoryRequest(botName, token)
+  if opcode == "INV_EXACT_BEGIN" or opcode == "INV_BAG" or opcode == "INV_ITEM_LOC"
+      or opcode == "INV_TOTALS" or opcode == "INV_EXACT_ERROR" or opcode == "INV_EXACT_END" then
+    Comm._ReceiveInventoryV2(state, opcode, payload)
     return true
   end
 
@@ -16016,6 +15766,7 @@ state.botWipeCapable = false
   state.outfitFramingCapable = false
   state.inventoryCapable = false
   state.inventoryExactCapable = false
+  state.inventoryV2Capable = false
   state.inventoryItemMoveCapable = false
   state.inventoryItemTradeCapable = false
   state.inventoryItemDepositExactCapable = false
@@ -16055,9 +15806,11 @@ state.botWipeCapable = false
   state.formationQueryActive = nil
   state.talentSpecs = {}
   state.talentSpecActive = nil
-  state.inventoryActive = nil
   state.inventoryExactActive = nil
   state.inventoryExactSnapshots = {}
+  if MultiBot.inventory and MultiBot.inventory.invalidateSnapshot then
+    MultiBot.inventory:invalidateSnapshot("unavailable")
+  end
   state.spellbookActive = nil
   state.botSkills = {}
   state.botSkillActive = nil
