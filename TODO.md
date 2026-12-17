@@ -1,11 +1,23 @@
 # TODO — MultiBot Chatless
 
+Couleurs stipulées des messages systeme:
+Événement structuré	Affichage
+Préfixe [MultiBot]	Jaune
+Information normale	Blanc
+Action réussie	Vert
+Bridge indisponible	Jaune
+Action échouée	Rouge
+Liens d'objets	Couleurs natives
+
+# IMPORTANT
+Exactement. La règle à appliquer désormais est :
+- who, co ?, nc ?, ss ? restent disponibles en manuel dans le chat, avec leurs réponses normales.
+- Tout déclenchement automatique par l’Addon de l’équivalent de ces commandes doit être remplacé par un échange structuré Addon → Bridge → Playerbots, sans passer par le chat.
+- Donc on ne supprime pas les commandes côté Playerbots ; on élimine seulement leur usage automatique comme mécanisme technique interne.
+Je garderai cette distinction comme critère explicite dans les prochains audits.
+
 ## Bugs / corrections à vérifier
 
-* Il semble y'avoir une regression, quand je me déconnecte et reconnecte l'UI du groupe nblizzard n'est pas refresh les bots restent en inconne je suis obligé de faire un reload
-* Quand je fais addclass bots on m'envoi que des bots level 1 même si je suis level 80
-* Nouveau outfit par bridge : vérifier le cas de deux armes à deux mains, le bot ne les équipe pas.
-* Inventaire bridge : vérifier qu'il n'y a plus de limite visuelle ou logique à 16 emplacements.
 * Recentrer les icônes des glyphes.
 * Glyphes : analyser pourquoi l'affichage est lent.
 * Quick Shaman / Quick Hunter : faire en sorte que la croix de fermeture reste à la même place quand on ferme la frame.
@@ -17,9 +29,36 @@
 * J'ai l'impression que le disperse ne fait rien
 * Refaire uns passe pour que toutes les frames respectent le strata de la config.
 * Retravailler la frame pvp stats qu'elle ressemble aux autres, et ajuster l'alignement du texte
-* Faire une UI pour enchanter les objets à moins qu'on arrive à faire le bot caster le spell sur la fenêtre de trade.
 * Refaire le layout de la frame pvp stats pour harmoniser avec les autres frames
 * voire si on peux ajouter l'avancement de la quête d'un bot
+* Vérifier les formations, la formation chaos n'a l'air de rien faire.
+* Voire pourquoi la fenêtre de selection des loots quand on se mets en mode master loot sature la mémoire.
+* Les fonctions loot rules semblent ne pas fonctionner
+* Auditer Raidus.
+* Aligner les strata de toutes les frames.
+* Quand on invite un randombot il ne s'ajoute pas au roster il faut refresh, c'est pas ok.
+* Virer de la barre roster les bots que je vire du groupe.
+* Refaire les onglets des la frame informations bots.
+* Revoire l'ergonomie des frames (voire jellypowered).
+* Attention j'ai l'impression que quand on demande les quetes des bots, cela n'affiche que les quêtes en commun, à vérifier
+* revoir l'interface sacs, le nom de l'action doit passer sur 2 lignes si trop grand et le cadre d'icones d'actions doit remonter un peu
+* Les tooltips reward de raidus, apparaissent en partie derrière certains icones des classes des groupes
+* Changer le tooltip pour le déplacement de la barre ce n'est pas la bonne commande c'est CTRL + Clic
+* Auditer les wisper restants et voire si on les mets pas en message systele
+* Les fleches et balles ne sont pas mises dans le carquois des chasseur si ils ont un carquois il faut que ça aille dedans
+* J'ai l'impression que les outfits se perdent, ils ne sont pas correctement sauvegardés et vérifier le cas de deux armes à deux mains, le bot ne les équipe pas.
+* Ajouter un bouton pour faire abandonner les quetes aux bots
+* quand on applique un build sutom et qu'on change vers l'onglet talent ce build n'apparait pas de suite il faut fermer et rouvrir la fenêtre
+* Créér une frame de gestion des strategies par boy avec des check box a cocher décocher mais qui garde la cohérence des choses qu'on peux activer ensemble, cela pour les co ? et nc ?
+* A quoi servent les commandes co ,? / nc ,?
+* Les tooltips inventory des fois s'ouvrent derriere la frame
+* Uniformiser la frame pvp stats
+
+* Encore non Chatless:
+Maintenance => Est ce que ça marche encore?
+Autogear => Voire les nouvelles options autogear ajoutées dans le fichier conf de playerbots
+Revoire le controle de jet 0/100 si il ne devrait pas être étendu au raid?
+Comment marche les invitations automatiques? Ou vas-ton chercher les bots à inviter?
 
 
 ## Informations bot
@@ -28,10 +67,7 @@
  
 
 ## Inventaire Bot étendu
-* Ajout d'un bouton Pour déposer des objets dans la banque du bot.
-* Ajout d'une frame pour afficher le contenu de la banque du bot, avec un bouton pour retirer les objets de la banque.
-* Ajout d'un bouton pour déposer des objets dans la banque de guilde.
-* Ajout d'une frame pour afficher le contenu de la banque de guilde.
+* Voire si on peux pas utiliser les UI blizzard pour afficher la BDG
 
 ** TODO
 * Afficher les sous de la guilde dans la frame BDG
@@ -62,15 +98,6 @@
 * Créer les traductions Ace3 pour les tooltips Quick Shaman / Quick Hunter, notamment `Show / Hide / Move Quick Shaman`.
 * Finir les options de déplacement des boutons.
 * Trouver un moyen de charger tous les skins des pets hunter.
-
-## Loot / vendor / roll
-
-* Remplacer dans le menu loot `Quest` et `Skill` par `Disenchant`, ou ajouter une vraie stratégie `quest` / `skill` côté playerbots.
-* `roll` : manquant.
-* `roll [item]` : manquant.
-* `s *` : déjà présent côté addon, legacy whisper, pas encore bridge-first.
-* `s vendor` : déjà présent côté addon inventaire, legacy whisper item par item, pas encore bridge-first.
-* `open items` : déjà présent côté addon, legacy whisper.
 
 ## À reprendre plus tard
 
