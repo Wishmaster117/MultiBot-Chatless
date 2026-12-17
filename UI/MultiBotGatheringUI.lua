@@ -46,7 +46,7 @@ function Gathering.Acknowledge(payload)
 end
 
 local function playAlertSound()
-    PlaySoundFile("Sound\\Interface\\iTellMessage.wav", "Master")
+    PlaySoundFile("Sound\\Interface\\MapPing.wav", "Master")
 end
 
 function Gathering.Build(parent)
