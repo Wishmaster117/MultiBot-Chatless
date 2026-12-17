@@ -8996,7 +8996,7 @@ function Comm.RunInventoryItemAction(name, action, itemId, count, callback, opti
         -- Warn once but keep the token for a late receipt. Never retry the sale
         -- or complete the caller's callback twice.
         pending.saleTimedOut = true
-        local callback = pending.callback
+        local timeoutCallback = pending.callback
         pending.callback = nil
         local receiptGraceSeconds = 25
         safeDelay(receiptGraceSeconds, function()
