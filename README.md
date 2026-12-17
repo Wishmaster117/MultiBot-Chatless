@@ -652,6 +652,6 @@ The main cleanup now resumes with the remaining automatic chat-path inventory. T
 
 ### Gathering alerts
 
-Open **Units → Gathering alerts** to opt in on this character. Turn on **Gather** for each controlled party bot that should report nodes. For two miners, enable Gather on just the miner you want to use. Changing the alert filters never changes bot strategies.
+Open **Units → Gathering alerts** to opt in on this character. Turn on **Gather** for each controlled party bot that should report nodes. A bot with Gather off can still harvest nearby nodes through the Playerbots Loot strategy. Changing the alert filters never changes bot strategies.
 
 The flyout controls alerts, mining, herbalism, coordinates, automatic TomTom waypoints and sound. Waypoints require TomTom. Hiding coordinates only affects the local message. Bridge must advertise `GATHERING_ALERTS_V1` and the administrator must enable gathering alerts. No separate waypoint addon is needed.
