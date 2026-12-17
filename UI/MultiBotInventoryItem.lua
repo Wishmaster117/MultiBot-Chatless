@@ -70,6 +70,17 @@ local function getInventoryItemPosition(frame)
     return (index % itemsPerRow) * spacingX, math.floor(index / itemsPerRow) * -spacingY
 end
 
+-- GetItemInfoInstant on 3.3.5 comes from the awesome_wotlk client library. It
+-- reads the client item cache and raises "Invalid itemID" for an item the
+-- client has not seen yet (common in a bot's bags), where retail returns nothing.
+local function safeItemClassID(itemId)
+    if not GetItemInfoInstant then
+        return nil
+    end
+    local ok, _, _, _, _, _, classID = pcall(GetItemInfoInstant, itemId)
+    return ok and classID or nil
+end
+
 local function buildInventoryItemRecord(itemInfo)
     local parts, itemData = splitInventoryItemPayload(itemInfo)
     local itemId = itemData[2]
@@ -79,9 +90,8 @@ local function buildInventoryItemRecord(itemInfo)
 
     local itemIcon = GetItemIcon(itemId)
     local itemName, itemLink, itemRare, _, _, itemType, _, _, _, _, _, itemClassID = GetItemInfo(itemId)
-    if (itemClassID == nil) and GetItemInfoInstant then
-        local _, _, _, _, _, instantClassID = GetItemInfoInstant(tonumber(itemId) or itemId)
-        itemClassID = instantClassID
+    if itemClassID == nil then
+        itemClassID = safeItemClassID(tonumber(itemId) or itemId)
     end
 
     return {
@@ -982,9 +992,8 @@ local function cloneInventoryExactItem(sourceItem, location)
     end
 
     local itemName, itemLink, itemRare, _, _, itemType, _, _, _, _, _, itemClassID = GetItemInfo(numericItemId)
-    if itemClassID == nil and GetItemInfoInstant then
-        local _, _, _, _, _, instantClassID = GetItemInfoInstant(numericItemId)
-        itemClassID = instantClassID
+    if itemClassID == nil then
+        itemClassID = safeItemClassID(numericItemId)
     end
 
     item.id = itemId
