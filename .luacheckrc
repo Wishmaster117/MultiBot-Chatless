@@ -38,6 +38,7 @@ globals = {
 }
 
 read_globals = {
+   "CanInspect",
    math = {
       fields = {
          atan2 = {}
