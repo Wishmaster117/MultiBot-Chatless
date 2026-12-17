@@ -446,6 +446,78 @@ local function makeActionButton(parent, key, iconTexture, tooltipText, yOffset, 
     return button
 end
 
+-- An exact snapshot can arrive before the client has cached an item.
+-- Only update presentation; the server owns slot, identity, stack and quality.
+local function refreshExactMetadata(button)
+    local item = button.item
+    if not item or not item.exactLocation or (item.link ~= item.name and item.icon) then
+        return true
+    end
+
+    local id = tonumber(item.id)
+    local name, link, _, _, _, itemType = GetItemInfo(id)
+    if name and link then
+        item.name, item.link, item.type = name, link, itemType
+        button.tip = link
+    end
+    if not item.icon then
+        item.icon = GetItemIcon(id)
+        if item.icon then
+            button.texture = MultiBot.SafeTexturePath(item.icon)
+            button.icon:SetTexture(button.texture)
+        end
+    end
+    return item.link ~= item.name and item.icon ~= nil
+end
+
+local function retryExactMetadata(view, items, snapshot)
+    local pending = {}
+    for buttonKey, button in pairs(items.buttons) do
+        local item = button.item
+        if item and item.exactLocation and (item.link == item.name or not item.icon) then
+            pending[buttonKey] = item
+        end
+    end
+    if not next(pending) then return end
+
+    -- One bounded timer chain per render, including filtered views.
+    items.pendingMetadata = pending
+    local delay = 0.25
+    local function retry()
+        if items.pendingMetadata ~= pending then return end
+        if MultiBot.inventory ~= view or not view:IsVisible()
+            or view.exactSnapshot ~= snapshot or view.name ~= snapshot.botName then
+            items.pendingMetadata = nil
+            return
+        end
+
+        for key, item in pairs(pending) do
+            local button = items.buttons[key]
+            if not button or button.item ~= item then
+                pending[key] = nil
+            else
+                local previousTip = button.tip
+                if refreshExactMetadata(button) then
+                    pending[key] = nil
+                end
+                if previousTip ~= button.tip and GameTooltip and GameTooltip.IsOwned
+                    and GameTooltip:IsOwned(button) then
+                    GameTooltip:SetHyperlink(button.tip)
+                    GameTooltip:Show()
+                end
+            end
+        end
+
+        if next(pending) and delay < 2 then
+            delay = delay * 2
+            MultiBot.TimerAfter(delay, retry)
+        else
+            items.pendingMetadata = nil
+        end
+    end
+    MultiBot.TimerAfter(delay, retry)
+end
+
 local function makeItemsContainer(parent, scrollChild)
     local items = {
         host = parent,
@@ -615,6 +687,7 @@ local function makeItemsContainer(parent, scrollChild)
         end
 
         button:SetScript("OnEnter", function(widget)
+            refreshExactMetadata(widget)
             if not widget.tip or not GameTooltip then return end
             GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
             if type(widget.tip) == "string" and string.sub(widget.tip, 1, 1) == "|" then
@@ -750,6 +823,7 @@ local function makeItemsContainer(parent, scrollChild)
     end
 
     function items:clear()
+        self.pendingMetadata = nil
         self:clearVisualGroups()
         for key, button in pairs(self.buttons) do
             self:releaseButton(button)
@@ -2713,6 +2787,7 @@ function MultiBot.InitializeInventoryFrame()
         items.index = layoutIndex
         items.suspendLayout = false
         items:updateLayout()
+        retryExactMetadata(self, items, snapshot)
         return true
     end
     function inventory:toggleContainerFilter(containerKey)
