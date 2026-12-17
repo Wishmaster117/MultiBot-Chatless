@@ -3262,85 +3262,26 @@ local function scheduleInventoryRefresh(delay, callback)
 end
 
 -- MULTIBOT:INVENTORY REFRESH --
--- P2B policy:
---   bridge capable + send success  -> BRIDGE only
---   bridge capable + send failure  -> BLOCKED, never chat
---   capability unavailable + legacy fallback enabled -> LEGACY
---   capability unavailable + fallback disabled       -> BLOCKED
-MultiBot.RequestInventoryRefresh = function(botName, delay, options)
+-- The inventory window consumes only complete, versioned snapshots.
+MultiBot.RequestInventoryRefresh = function(botName, delay)
 	botName = botName or (MultiBot.inventory and MultiBot.inventory.name) or ""
-	if not botName or botName == "" then
-		return false
-	end
-
-
-
-	local function neutralizeCurrentInventoryView()
-		local inventory = MultiBot.inventory
-		if inventory and inventory.name == botName and type(inventory.beginPayload) == "function" then
-			inventory:beginPayload(botName)
-		end
-	end
-
-	local function inventoryViewChanged()
-		local inventory = MultiBot.inventory
-		local activeBotName = inventory and tostring(inventory.name or "") or ""
-		return inventory and inventory.IsVisible and inventory:IsVisible()
-			and activeBotName ~= "" and string.lower(activeBotName) ~= string.lower(tostring(botName))
-	end
+	if botName == "" then return false end
 
 	local function doRefresh()
-		-- Delayed mutation refreshes must not steal a view that has switched bots.
-		if inventoryViewChanged() then
-			return true
-		end
-
-		local bridge = MultiBot.bridge or nil
-		local comm = MultiBot.Comm or nil
-		local bridgeConnected = bridge and bridge.connected == true
-		local bridgeInventoryCapable = bridgeConnected and bridge.inventoryCapable == true
-
-		if bridgeInventoryCapable then
-			if comm and type(comm.RequestInventory) == "function" and comm.RequestInventory(botName) then
-				if bridge then
-					bridge.lastError = nil
-				end
-
-				-- P2B review fix v2: INV_* can be processed reentrantly before
-				-- RequestInventory returns. Neutralize stale data only while the
-				-- same request is still active and INV_BEGIN has not already run.
-				local activeInventoryRequest = bridge and bridge.inventoryActive or nil
-				if activeInventoryRequest
-						and activeInventoryRequest.botNameKey == string.lower(botName)
-						and activeInventoryRequest.begun ~= true then
-					neutralizeCurrentInventoryView()
-				end
-
-				return true
-			end
-
-			if bridge then
-				bridge.lastError = "INVENTORY_SEND_FAILED"
-			end
-			neutralizeCurrentInventoryView()
+		local view = MultiBot.inventory
+		if not view or not view:IsVisible() or view.name ~= botName then
 			return false
 		end
-
-		if bridge then
-			bridge.lastError = "INVENTORY_CAPABILITY_UNAVAILABLE"
+		if MultiBot.Comm and MultiBot.Comm.RequestInventory then
+			return MultiBot.Comm.RequestInventory(botName)
 		end
-		neutralizeCurrentInventoryView()
+		view:invalidateSnapshot("unavailable")
 		return false
-	end
-
-	if inventoryViewChanged() then
-		return true
 	end
 
 	if scheduleInventoryRefresh(delay, doRefresh) then
 		return true
 	end
-
 	return doRefresh()
 end
 

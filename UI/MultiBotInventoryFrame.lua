@@ -446,6 +446,78 @@ local function makeActionButton(parent, key, iconTexture, tooltipText, yOffset, 
     return button
 end
 
+-- An exact snapshot can arrive before the client has cached an item.
+-- Only update presentation; the server owns slot, identity, stack and quality.
+local function refreshExactMetadata(button)
+    local item = button.item
+    if not item or not item.exactLocation or (item.link ~= item.name and item.icon) then
+        return true
+    end
+
+    local id = tonumber(item.id)
+    local name, link, _, _, _, itemType = GetItemInfo(id)
+    if name and link then
+        item.name, item.link, item.type = name, link, itemType
+        button.tip = link
+    end
+    if not item.icon then
+        item.icon = GetItemIcon(id)
+        if item.icon then
+            button.texture = MultiBot.SafeTexturePath(item.icon)
+            button.icon:SetTexture(button.texture)
+        end
+    end
+    return item.link ~= item.name and item.icon ~= nil
+end
+
+local function retryExactMetadata(view, items, snapshot)
+    local pending = {}
+    for buttonKey, button in pairs(items.buttons) do
+        local item = button.item
+        if item and item.exactLocation and (item.link == item.name or not item.icon) then
+            pending[buttonKey] = item
+        end
+    end
+    if not next(pending) then return end
+
+    -- One bounded timer chain per render, including filtered views.
+    items.pendingMetadata = pending
+    local delay = 0.25
+    local function retry()
+        if items.pendingMetadata ~= pending then return end
+        if MultiBot.inventory ~= view or not view:IsVisible()
+            or view.exactSnapshot ~= snapshot or view.name ~= snapshot.botName then
+            items.pendingMetadata = nil
+            return
+        end
+
+        for key, item in pairs(pending) do
+            local button = items.buttons[key]
+            if not button or button.item ~= item then
+                pending[key] = nil
+            else
+                local previousTip = button.tip
+                if refreshExactMetadata(button) then
+                    pending[key] = nil
+                end
+                if previousTip ~= button.tip and GameTooltip and GameTooltip.IsOwned
+                    and GameTooltip:IsOwned(button) then
+                    GameTooltip:SetHyperlink(button.tip)
+                    GameTooltip:Show()
+                end
+            end
+        end
+
+        if next(pending) and delay < 2 then
+            delay = delay * 2
+            MultiBot.TimerAfter(delay, retry)
+        else
+            items.pendingMetadata = nil
+        end
+    end
+    MultiBot.TimerAfter(delay, retry)
+end
+
 local function makeItemsContainer(parent, scrollChild)
     local items = {
         host = parent,
@@ -615,6 +687,7 @@ local function makeItemsContainer(parent, scrollChild)
         end
 
         button:SetScript("OnEnter", function(widget)
+            refreshExactMetadata(widget)
             if not widget.tip or not GameTooltip then return end
             GameTooltip:SetOwner(widget, "ANCHOR_RIGHT")
             if type(widget.tip) == "string" and string.sub(widget.tip, 1, 1) == "|" then
@@ -750,6 +823,7 @@ local function makeItemsContainer(parent, scrollChild)
     end
 
     function items:clear()
+        self.pendingMetadata = nil
         self:clearVisualGroups()
         for key, button in pairs(self.buttons) do
             self:releaseButton(button)
@@ -1127,10 +1201,13 @@ local function updateModeLabel()
     end
 end
 
-local function formatMoneyLabel(gold, silver, copper)
-    local g = tonumber(gold) or 0
-    local moneyLabel = MultiBot.L("info.inventory.money_label", "Money")
-    return string.format("|cffffff00%s:|r %d|cffffd700g|r", moneyLabel, g)
+local function formatMoneyLabel(gold, silver, copper, status)
+    if gold == nil then
+        return MultiBot.L("invSnapshot." .. (status or "loading"))
+    end
+    return string.format("|cffffff00%s:|r %d|cffffd700%s|r %d|cffc0c0c0%s|r %d|cffeda55f%s|r",
+        MultiBot.L("info.inventory.money_label"), gold, MultiBot.L("invSnapshot.gold"),
+        silver, MultiBot.L("invSnapshot.silver"), copper, MultiBot.L("invSnapshot.copper"))
 end
 
 local function formatBagSlotsLabel(used, total)
@@ -1144,77 +1221,6 @@ local function formatBagSlotsLabel(used, total)
     return string.format("|cffffff00%s:|r %d/%d", bagSlotsLabel, usedSlots, totalSlots)
 end
 
-local function parseInventorySummaryLine(rawLine)
-    local line = tostring(rawLine or "")
-    if line == "" then
-        return nil
-    end
-
-    local function escapeLuaPattern(value)
-        return tostring(value or ""):gsub("([%(%)%.%%%+%-%*%?%[%]%^%$])", "%%%1")
-    end
-
-    local function resolveBagPair()
-        local markerCandidates = {
-            "Bag",
-            MultiBot.L("info.shorts.bag", "Bag"),
-            "背包",
-        }
-        local seen = {}
-
-        for _, marker in ipairs(markerCandidates) do
-            local token = tostring(marker or "")
-            local lowered = string.lower(token)
-            if token ~= "" and not seen[lowered] then
-                seen[lowered] = true
-                local usedToken, totalToken = string.match(line, escapeLuaPattern(token) .. "[^%d]*(%d+)%s*/%s*(%d+)")
-                local usedValue = tonumber(usedToken)
-                local totalValue = tonumber(totalToken)
-                if usedValue and totalValue and usedValue <= totalValue then
-                    return usedValue, totalValue
-                end
-            end
-        end
-
-        local bestUsed, bestTotal
-        for usedToken, totalToken in string.gmatch(line, "(%d+)%s*/%s*(%d+)") do
-            local usedValue = tonumber(usedToken)
-            local totalValue = tonumber(totalToken)
-            if usedValue and totalValue and usedValue <= totalValue then
-                if not bestUsed or usedValue > bestUsed then
-                    bestUsed, bestTotal = usedValue, totalValue
-                end
-            end
-        end
-
-        return bestUsed, bestTotal
-    end
-
-    local used, total = resolveBagPair()
-
-    local gold = string.match(line, "(%d+)%s*[gG]%f[%A]")
-        or string.match(string.lower(line), "(%d+)%s*gold%f[%A]")
-        or string.match(line, "(%d+)%s*金")
-    local silver = string.match(line, "(%d+)%s*[sS]%f[%A]")
-        or string.match(string.lower(line), "(%d+)%s*silver%f[%A]")
-        or string.match(line, "(%d+)%s*银")
-    local copper = string.match(line, "(%d+)%s*[cC]%f[%A]")
-        or string.match(string.lower(line), "(%d+)%s*copper%f[%A]")
-        or string.match(line, "(%d+)%s*铜")
-
-    if not used and not total and not gold and not silver and not copper then
-        return nil
-    end
-
-    return {
-        bagUsed = tonumber(used),
-        bagTotal = tonumber(total),
-        gold = tonumber(gold) or 0,
-        silver = tonumber(silver) or 0,
-        copper = tonumber(copper) or 0,
-    }
-end
-
 local function updateInventorySummaryLabels(inventory)
     if not inventory then
         return
@@ -1223,7 +1229,7 @@ local function updateInventorySummaryLabels(inventory)
     local summary = inventory.summary or {}
 
     if inventory.moneyLabel then
-        inventory.moneyLabel:SetText(formatMoneyLabel(summary.gold, summary.silver, summary.copper))
+        inventory.moneyLabel:SetText(formatMoneyLabel(summary.gold, summary.silver, summary.copper, summary.status))
     end
 
     if inventory.bagSlotsLabel then
@@ -1447,13 +1453,7 @@ local function prepareInventoryForBot(botName)
         elseif inventory.resetItems then
             inventory:resetItems()
         end
-        inventory.summary = {
-            bagUsed = nil,
-            bagTotal = nil,
-            gold = 0,
-            silver = 0,
-            copper = 0,
-        }
+        inventory.summary = { status = "loading" }
         updateInventorySummaryLabels(inventory)
     end
 
@@ -1530,6 +1530,10 @@ local function toggleInventoryAction(buttonKey, button)
 end
 
 local function runInventoryInstantAction(botName, command, options)
+    local view = MultiBot.inventory
+    if not view or not view.exactSnapshot or view.exactSnapshot.botName ~= botName then
+        return false
+    end
     options = options or {}
 
     if not botName or botName == "" or not command or command == "" then
@@ -2176,7 +2180,7 @@ local function createInventoryContent(window)
     moneyLabel:SetPoint("TOPLEFT", leftPanel, "TOPLEFT", 8, summaryAnchorY)
     moneyLabel:SetPoint("TOPRIGHT", leftPanel, "TOPRIGHT", -6, summaryAnchorY)
     moneyLabel:SetJustifyH("LEFT")
-    moneyLabel:SetText(formatMoneyLabel(0, 0, 0))
+    moneyLabel:SetText(formatMoneyLabel(nil))
 
     local bagSlotsLabel = leftPanel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     bagSlotsLabel:SetPoint("TOPLEFT", moneyLabel, "BOTTOMLEFT", 0, -INVENTORY_WINDOW_DEFAULTS.summaryLineSpacing)
@@ -2238,8 +2242,11 @@ function MultiBot.InitializeInventoryFrame()
     window.frame:HookScript("OnHide", function()
         syncInventoryButtonState(false)
         local current = MultiBot.inventory
-        if current and current.clearItemMoveDrag then
-            current:clearItemMoveDrag()
+        if MultiBot.bridge then
+            MultiBot.bridge.inventoryExactActive = nil
+        end
+        if current and current.invalidateSnapshot then
+            current:invalidateSnapshot("loading")
         end
     end)
 
@@ -2269,14 +2276,7 @@ function MultiBot.InitializeInventoryFrame()
         itemMovePendingToken = nil,
         containerFilter = nil,
         exactSnapshot = nil,
-        legacyItemMetadataById = {},
-        summary = {
-            bagUsed = nil,
-            bagTotal = nil,
-            gold = 0,
-            silver = 0,
-            copper = 0,
-        },
+        summary = { status = "loading" },
     }
 
     MultiBot.inventory = inventory
@@ -2562,23 +2562,6 @@ function MultiBot.InitializeInventoryFrame()
         end
     end
 
-    function inventory:captureLegacyItemMetadata()
-        local metadata = {}
-        local items = self.frames and self.frames.Items
-        if items and type(items.buttons) == "table" then
-            for _, button in pairs(items.buttons) do
-                local item = button and button.item or nil
-                local itemId = item and tostring(item.id or "") or ""
-                if itemId ~= "" and not metadata[itemId] then
-                    metadata[itemId] = item
-                end
-            end
-        end
-
-        self.legacyItemMetadataById = metadata
-        return metadata
-    end
-
     function inventory:updateContainerBar(snapshot)
         local buttons = self.containerButtons or {}
         local bagEntries = {}
@@ -2668,9 +2651,18 @@ function MultiBot.InitializeInventoryFrame()
         self.itemMovePendingToken = nil
         self.containerFilter = nil
         self.exactSnapshot = nil
-        self.legacyItemMetadataById = {}
         self:updateContainerBar(nil)
         self:resetItems()
+    end
+
+    function inventory:invalidateSnapshot(status)
+        local filter = self.containerFilter
+        self.exactSnapshot = nil
+        self:resetItems()
+        self:updateContainerBar(nil)
+        self.containerFilter = filter
+        self.summary = { status = status }
+        updateInventorySummaryLabels(self)
     end
 
     function inventory:renderExactSnapshot(snapshot)
@@ -2685,6 +2677,8 @@ function MultiBot.InitializeInventoryFrame()
         end
 
         self.exactSnapshot = snapshot
+        self.summary = snapshot.summary
+        updateInventorySummaryLabels(self)
         self:updateContainerBar(snapshot)
 
         local containers = {}
@@ -2732,8 +2726,7 @@ function MultiBot.InitializeInventoryFrame()
 
                 local button
                 if location and MultiBot.InventoryAddExactItem then
-                    local metadata = self.legacyItemMetadataById and self.legacyItemMetadataById[tostring(location.itemId)] or nil
-                    button = MultiBot.InventoryAddExactItem(items, metadata, location, layoutIndex)
+                    button = MultiBot.InventoryAddExactItem(items, nil, location, layoutIndex)
                 else
                     button = items:addEmptySlot(layoutIndex, "Slot_" .. positionKey, {
                         botName = self.name,
@@ -2760,8 +2753,7 @@ function MultiBot.InitializeInventoryFrame()
                 if not renderedPositions[positionKey] then
                     local button
                     if MultiBot.InventoryAddExactItem then
-                        local metadata = self.legacyItemMetadataById and self.legacyItemMetadataById[tostring(location.itemId)] or nil
-                        button = MultiBot.InventoryAddExactItem(items, metadata, location, layoutIndex)
+                        button = MultiBot.InventoryAddExactItem(items, nil, location, layoutIndex)
                     else
                         button = items:addEmptySlot(layoutIndex, "Orphan_" .. positionKey)
                     end
@@ -2795,6 +2787,7 @@ function MultiBot.InitializeInventoryFrame()
         items.index = layoutIndex
         items.suspendLayout = false
         items:updateLayout()
+        retryExactMetadata(self, items, snapshot)
         return true
     end
     function inventory:toggleContainerFilter(containerKey)
@@ -2810,21 +2803,6 @@ function MultiBot.InitializeInventoryFrame()
 
         self:updateContainerBar(self.exactSnapshot)
         return self:renderExactSnapshot(self.exactSnapshot)
-    end
-
-    function inventory:endPayload(botName)
-        local targetBotName = botName or self.name
-        if targetBotName ~= self.name or not self:IsVisible() then
-            return false
-        end
-
-        self:captureLegacyItemMetadata()
-
-        if MultiBot.Comm and MultiBot.Comm.RequestInventoryExact then
-            return MultiBot.Comm.RequestInventoryExact(targetBotName) and true or false
-        end
-
-        return false
     end
 
     function inventory:setBotName(botName)
@@ -2885,65 +2863,6 @@ function MultiBot.InitializeInventoryFrame()
 
         self.pendingLootBot = nil
         return self:refresh(nil, targetBotName)
-    end
-
-    function inventory:beginPayload(botName)
-        setInventoryBotName(botName or "")
-        self.pendingLootBot = nil
-        self:resetItems()
-        self.summary = {
-            bagUsed = nil,
-            bagTotal = nil,
-            gold = 0,
-            silver = 0,
-            copper = 0,
-        }
-        updateInventorySummaryLabels(self)
-        return self
-    end
-
-    function inventory:applySummaryLine(line)
-        local parsed = parseInventorySummaryLine(line)
-        if not parsed then
-            return false
-        end
-
-        self.summary = self.summary or {}
-        self.summary.bagUsed = parsed.bagUsed or self.summary.bagUsed
-        self.summary.bagTotal = parsed.bagTotal or self.summary.bagTotal
-        self.summary.gold = parsed.gold or 0
-        self.summary.silver = parsed.silver or 0
-        self.summary.copper = parsed.copper or 0
-        updateInventorySummaryLabels(self)
-        return true
-    end
-
-    function inventory:applySummaryData(summaryData)
-        if type(summaryData) ~= "table" then
-            return false
-        end
-
-        self.summary = self.summary or {}
-        self.summary.bagUsed = tonumber(summaryData.bagUsed or self.summary.bagUsed or 0) or 0
-        self.summary.bagTotal = tonumber(summaryData.bagTotal or self.summary.bagTotal or 0) or 0
-        self.summary.gold = tonumber(summaryData.gold or self.summary.gold or 0) or 0
-        self.summary.silver = tonumber(summaryData.silver or self.summary.silver or 0) or 0
-        self.summary.copper = tonumber(summaryData.copper or self.summary.copper or 0) or 0
-        updateInventorySummaryLabels(self)
-        return true
-    end
-
-    function inventory:appendItem(itemInfo)
-        local items = self.frames and self.frames.Items
-        if items and items.addChatItem then
-            return items:addChatItem(itemInfo)
-        end
-
-        if MultiBot.addItem and items then
-            return MultiBot.addItem(items, itemInfo)
-        end
-
-        return nil
     end
 
     for _, key in ipairs(ACTION_ORDER) do
