@@ -468,7 +468,7 @@ local function runBridgeInventoryItemSell(button, botName)
     end
 
     local token = MultiBot.Comm.RunInventoryItemSell(
-        botName, srcBag, srcSlot, itemId, count
+        botName, srcBag, srcSlot, itemId, count, item.guidCounter
     )
     return token and true or false
 end
@@ -497,7 +497,7 @@ local function runBridgeInventoryItemTrade(button, botName)
     end
 
     local token = MultiBot.Comm.RunInventoryItemTrade(
-        botName, srcBag, srcSlot, itemId, count
+        botName, srcBag, srcSlot, itemId, count, item.guidCounter
     )
     return token and true or false
 end
@@ -591,13 +591,18 @@ MultiBot.OnBridgeInventoryItemTradeResult = function(botName, status, reason)
         return
     end
 
-    if status ~= "OK" then
+    if status == "OK" then
+        addInventorySystemMessage(string.format(MultiBot.L("invTxn.offered"), botName))
+    elseif reason == "SOURCE_STALE" then
+        addInventoryErrorMessage(MultiBot.L("info.inventory.item_sell.reason.SOURCE_STALE"))
+        requestInventoryRefresh(0.15, botName)
+    else
         addInventoryErrorMessage(
             inventoryItemL("inventory.item_trade.failed", "The item could not be added to the trade.")
                 .. " [" .. tostring(reason or "FAILED") .. "]"
         )
 
-        if reason == "SOURCE_STALE" or reason == "BAD_RESPONSE" or reason == "RESPONSE_MISMATCH" or reason == "TIMEOUT" then
+        if reason == "BAD_RESPONSE" or reason == "RESPONSE_MISMATCH" or reason == "TIMEOUT" then
             requestInventoryRefresh(0.15, botName)
         end
     end
@@ -797,6 +802,15 @@ local function getInventoryItemActionLabel(action)
     return inventoryItemL("inventory.action." .. action, action)
 end
 
+local function saleReason(reason)
+    if reason == "MONEY_LIMIT" then return MultiBot.L("invTxn.limit") end
+    if reason == "SALE_UNVERIFIED" then return MultiBot.L("invTxn.unverified") end
+    if reason == "TRADE_ACTIVE" then return MultiBot.L("spellbook.cast.reason.TRADE_ACTIVE") end
+    if reason == "TIMEOUT" or reason == "RESPONSE_MISMATCH" or reason == "BAD_RESPONSE" then
+        return MultiBot.L("invTxn.unknown")
+    end
+end
+
 local function getInventoryItemActionReason(reason)
     reason = tostring(reason or "")
     if reason == "" or reason == "OK" then
@@ -840,10 +854,10 @@ function MultiBot.OnBridgeInventoryItemSellResult(botName, result, reason)
 
     addInventoryErrorMessage(string.format(
         inventoryItemL("inventory.item_sell.err", "Failed to sell item: %s"),
-        getInventoryItemSellReason(reason)
+        saleReason(reason) or getInventoryItemSellReason(reason)
     ))
 
-    if reason == "SOURCE_STALE" or reason == "BAD_RESPONSE" or reason == "RESPONSE_MISMATCH" or reason == "TIMEOUT" then
+    if reason == "SALE_UNVERIFIED" or reason == "SOURCE_STALE" or reason == "BAD_RESPONSE" or reason == "RESPONSE_MISMATCH" or reason == "TIMEOUT" then
         requestInventoryRefresh(0.15, botName)
     end
 end
@@ -931,6 +945,13 @@ function MultiBot.OnBridgeInventoryItemActionResult(botName, action, itemId, res
                 end
             end
         end
+        return
+    end
+
+    if action == "SELL_GREY" or action == "SELL_VENDOR" then
+        local why = saleReason(reason) or getInventoryItemActionReason(reason)
+        addInventoryErrorMessage(string.format(MultiBot.L("invTxn.stopped"), botName, moved or 0, why))
+        requestInventoryRefresh(0.30, botName)
         return
     end
 

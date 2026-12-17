@@ -44,7 +44,7 @@ local INVENTORY_LAYOUT_KEY = "InventoryPoint"
 
 local ACTION_ORDER = { "Sell", "Equip", "Use", "Trade", "Bank", "GuildBank", "Buy", "Destroy" }
 local ACTION_MODE_CONFIG = {
-    Sell = { value = "s", cancelTradeOnActivate = true },
+    Sell = { value = "s", cancelTradeOnActivate = false },
     Equip = { value = "e", cancelTradeOnActivate = true },
     Use = { value = "u", cancelTradeOnActivate = true },
     Trade = { value = "give", cancelTradeOnActivate = false },
@@ -1545,7 +1545,8 @@ local function runInventoryInstantAction(botName, command, options)
     end
 
     if options.clearActionState then
-        CancelTrade()
+        -- Do not silently cancel a trade to bypass the server sale guard.
+        if command ~= "s *" and command ~= "s vendor" then CancelTrade() end
         setInventoryActionState(nil, { cancelTrade = false })
     end
 
