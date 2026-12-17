@@ -1319,6 +1319,7 @@ function Comm.RunCreatorAddClass(classCmd, gender)
   local state = ensureBridgeState()
   if state.connected ~= true
       or state.creatorAddClassCapable ~= true then
+    state.lastError = "CREATOR_ADDCLASS_CAPABILITY_UNAVAILABLE"
     return nil
   end
 
@@ -1333,6 +1334,7 @@ function Comm.RunCreatorAddClass(classCmd, gender)
       and classCmd ~= "warlock"
       and classCmd ~= "druid"
       and classCmd ~= "dk" then
+    state.lastError = "CREATOR_ADDCLASS_BAD_CLASS"
     return nil
   end
 
@@ -1345,6 +1347,7 @@ function Comm.RunCreatorAddClass(classCmd, gender)
     gender = "female"
   end
   if gender ~= "random" and gender ~= "male" and gender ~= "female" then
+    state.lastError = "CREATOR_ADDCLASS_BAD_GENDER"
     return nil
   end
 
@@ -1359,6 +1362,7 @@ function Comm.RunCreatorAddClass(classCmd, gender)
 
   local token = nextBotLifecycleToken(state, "CONNECT")
   if not isValidStateToken(token) then
+    state.lastError = "CREATOR_ADDCLASS_BAD_TOKEN"
     return nil
   end
 
@@ -1373,6 +1377,7 @@ function Comm.RunCreatorAddClass(classCmd, gender)
       "RUN",
       "CREATOR_ADDCLASS~" .. token .. "~" .. classCmd .. "~" .. gender) then
     state.creatorAddClassCommands[token] = nil
+    state.lastError = "CREATOR_ADDCLASS_SEND_FAILED"
     return nil
   end
 
@@ -1823,6 +1828,7 @@ function Comm.RunCreatorInitAuto(mode, botName)
   local state = ensureBridgeState()
   if state.connected ~= true
       or state.creatorInitAutoCapable ~= true then
+    state.lastError = "CREATOR_INIT_AUTO_CAPABILITY_UNAVAILABLE"
     return nil
   end
 
@@ -1856,6 +1862,7 @@ function Comm.RunCreatorInitAuto(mode, botName)
 
   local token = nextBotLifecycleToken(state, "INIT")
   if not isValidStateToken(token) then
+    state.lastError = "CREATOR_INIT_AUTO_BAD_TOKEN"
     return nil
   end
 
@@ -1874,6 +1881,7 @@ function Comm.RunCreatorInitAuto(mode, botName)
       "CREATOR_INIT_AUTO~" .. token .. "~" .. mode .. "~" .. encodedTarget) then
     state.creatorInitAutoCommands[token] = nil
     Comm._ClearCreatorInitAutoFeedbackSession(token, state)
+    state.lastError = "CREATOR_INIT_AUTO_SEND_FAILED"
     return nil
   end
 

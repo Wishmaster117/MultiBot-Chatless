@@ -5,6 +5,13 @@ end
 
 local frFRValues = {
   ["attack.order.raid_dps_hold"] = "Ordre d’attaque refusé : la pause DPS du raid est active.",
+  ["creator.dispatch.AddClass"] = "Ajout de bot",
+  ["creator.dispatch.InitAuto"] = "Initialisation du bot",
+  ["creator.dispatch.InitAutoGroup"] = "Initialisation du groupe",
+  ["creator.dispatch.unavailable"] = "Bridge ou fonctionnalité indisponible.",
+  ["creator.dispatch.busy"] = "Trop de demandes en cours. Réessayez dans un instant.",
+  ["creator.dispatch.invalid"] = "Classe, sexe ou cible invalide.",
+  ["creator.dispatch.failed"] = "Impossible d’envoyer la demande.",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "Utilisation : /mbdebug enchant [bot] (ou cibler un bot)",
   ["debug.enchant.bridge_unavailable"] = "Le Bridge est indisponible.",

@@ -4,6 +4,13 @@ if type(register) ~= "function" then
 end
 
 local enUSValues = {
+  ["creator.dispatch.AddClass"] = "Add bot",
+  ["creator.dispatch.InitAuto"] = "Initialize bot",
+  ["creator.dispatch.InitAutoGroup"] = "Initialize group",
+  ["creator.dispatch.unavailable"] = "Bridge or feature unavailable.",
+  ["creator.dispatch.busy"] = "Too many requests in progress. Try again shortly.",
+  ["creator.dispatch.invalid"] = "Invalid class, gender or target.",
+  ["creator.dispatch.failed"] = "Unable to send the request.",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "Usage: /mbdebug enchant [bot] (or target a bot)",
   ["debug.enchant.bridge_unavailable"] = "Bridge is unavailable.",

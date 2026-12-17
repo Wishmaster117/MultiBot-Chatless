@@ -2294,6 +2294,24 @@ local function parseDebugCommandArgs(msg)
   return normalizeDebugToken(action), normalizeDebugToken(subsystem)
 end
 
+-- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
+local function showWeaponEnchantFeedback(key, fallback, ...)
+  local template = (MultiBot and type(MultiBot.L) == "function") and MultiBot.L(key, fallback) or fallback
+  local ok, message = pcall(string.format, template, ...)
+  if not ok then
+    local fallbackOk, fallbackMessage = pcall(string.format, fallback, ...)
+    message = fallbackOk and fallbackMessage or fallback
+  end
+
+  local output = "[MultiBot] " .. message
+  if MultiBot and MultiBot.Comm and type(MultiBot.Comm.ShowSystemMessage) == "function" then
+    MultiBot.Comm.ShowSystemMessage(output)
+  else
+    printToChat(output)
+  end
+end
+-- MB_ENCHANT_DIAGNOSTIC_I18N_V1_END
+
 MultiBot.OnWeaponEnchantDebug = function(result)
   if type(result) ~= "table" then
     return
@@ -2302,12 +2320,21 @@ MultiBot.OnWeaponEnchantDebug = function(result)
   local botName = tostring(result.botName or "?")
   local status = tostring(result.status or "UNKNOWN")
   if status ~= "OK" then
-    printToChat("[MB] Enchant " .. botName .. " => " .. status)
+    if status == "BOT_NOT_VISIBLE" then
+      showWeaponEnchantFeedback("debug.enchant.status.BOT_NOT_VISIBLE", "Bot %s is not found or is inaccessible on this map.", botName)
+    elseif status == "RATE_LIMIT" then
+      showWeaponEnchantFeedback("debug.enchant.status.RATE_LIMIT", "Too many enchantment checks for %s. Try again shortly.", botName)
+    elseif status == "FORBIDDEN" then
+      showWeaponEnchantFeedback("debug.enchant.status.FORBIDDEN", "You are not allowed to inspect enchantments for %s.", botName)
+    else
+      showWeaponEnchantFeedback("debug.enchant.status.UNKNOWN", "Cannot inspect enchantments for %s.", botName)
+    end
     return
   end
 
-  printToChat(string.format(
-    "[MB] Enchant %s | MH item=%u temp=%u duration=%ums | OH item=%u temp=%u duration=%ums",
+  showWeaponEnchantFeedback(
+    "debug.enchant.result",
+    "Enchantments of %s | Main hand: item %u, temporary enchant %u, duration %u ms | Off hand: item %u, temporary enchant %u, duration %u ms",
     botName,
     tonumber(result.mainItem or 0) or 0,
     tonumber(result.mainEnchant or 0) or 0,
@@ -2315,7 +2342,7 @@ MultiBot.OnWeaponEnchantDebug = function(result)
     tonumber(result.offItem or 0) or 0,
     tonumber(result.offEnchant or 0) or 0,
     tonumber(result.offDuration or 0) or 0
-  ))
+  )
 end
 
 local function DebugCommand(msg)
@@ -2327,27 +2354,27 @@ local function DebugCommand(msg)
     end
 
     if botName == "" then
-      printToChat("[MB] Usage: /mbdebug enchant [bot] (ou cibler un bot)")
+      showWeaponEnchantFeedback("debug.enchant.usage", "Usage: /mbdebug enchant [bot] (or target a bot)")
       return
     end
 
     if not (MultiBot and MultiBot.Comm and MultiBot.bridge and MultiBot.bridge.connected) then
-      printToChat("[MB] Bridge indisponible.")
+      showWeaponEnchantFeedback("debug.enchant.bridge_unavailable", "Bridge is unavailable.")
       return
     end
 
     if type(MultiBot.Comm.RequestWeaponEnchantDebug) ~= "function" then
-      printToChat("[MB] Diagnostic enchant indisponible.")
+      showWeaponEnchantFeedback("debug.enchant.unavailable", "Enchantment diagnostics are unavailable.")
       return
     end
 
     local token = MultiBot.Comm.RequestWeaponEnchantDebug(botName)
     if not token then
-      printToChat("[MB] Diagnostic enchant non envoye.")
+      showWeaponEnchantFeedback("debug.enchant.send_failed", "Unable to send the enchantment check.")
       return
     end
 
-    printToChat("[MB] Diagnostic enchant demande pour " .. botName .. ".")
+    showWeaponEnchantFeedback("debug.enchant.requested", "Enchantment check requested for %s.", botName)
     return
   end
 

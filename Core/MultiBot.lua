@@ -4340,6 +4340,38 @@ end
 --         MultiBot.AddClassToTarget("warlock","male" ) -- Male
 --         MultiBot.AddClassToTarget("warlock","female") -- Female
 -- MB_CREATOR_ADDCLASS_V1_BEGIN
+-- Surface immediate Creator dispatch failures without emitting chat traffic.
+local function showCreatorDispatchFailure(action, bridge)
+  local function label(key, fallback)
+    if type(MultiBot.L) == "function" then
+      return MultiBot.L("creator.dispatch." .. key, fallback) or fallback
+    end
+    return fallback
+  end
+
+  local reason = bridge and bridge.lastError
+  local detail, color
+  if not bridge or reason == "CREATOR_ADDCLASS_CAPABILITY_UNAVAILABLE"
+      or reason == "CREATOR_INIT_AUTO_CAPABILITY_UNAVAILABLE" then
+    detail = label("unavailable", "Bridge or feature unavailable.")
+    color = "yellow"
+  elseif reason == "CREATOR_ADDCLASS_TOO_MANY_ACTIVE" or reason == "CREATOR_INIT_AUTO_TOO_MANY_ACTIVE" then
+    detail = label("busy", "Too many requests in progress. Try again shortly.")
+  elseif reason == "CREATOR_ADDCLASS_BAD_CLASS" or reason == "CREATOR_ADDCLASS_BAD_GENDER"
+      or reason == "CREATOR_INIT_AUTO_BAD_TARGET" or reason == "CREATOR_INIT_AUTO_BAD_MODE" then
+    detail = label("invalid", "Invalid class, gender or target.")
+  else
+    detail = label("failed", "Unable to send the request.")
+  end
+
+  local message = "|cffffff00[MultiBot]|r " .. label(action, action) .. ": " .. detail
+  if MultiBot.Comm and type(MultiBot.Comm.ShowSystemMessage) == "function" then
+    MultiBot.Comm.ShowSystemMessage(message, color or "red")
+  elseif UIErrorsFrame and type(UIErrorsFrame.AddMessage) == "function" then
+    UIErrorsFrame:AddMessage(message, 1, color == "yellow" and 1 or 0.25, 0, 1)
+  end
+end
+
 MultiBot.AddClassToTarget = function(classCmd, gender)
   if not classCmd then return nil end
 
@@ -4372,6 +4404,7 @@ MultiBot.AddClassToTarget = function(classCmd, gender)
   if bridge and not dispatchAvailable then
     bridge.lastError = "CREATOR_ADDCLASS_CAPABILITY_UNAVAILABLE"
   end
+  showCreatorDispatchFailure("AddClass", bridge)
   return nil
 end
 -- MB_CREATOR_ADDCLASS_V1_END
@@ -4385,12 +4418,17 @@ function MultiBot.InitAuto(name)
   if bridge and bridge.connected == true
       and bridge.creatorInitAutoCapable == true
       and comm and type(comm.RunCreatorInitAuto) == "function" then
-    return comm.RunCreatorInitAuto("TARGET", name)
+    local token = comm.RunCreatorInitAuto("TARGET", name)
+    if not token then
+      showCreatorDispatchFailure("InitAuto", bridge)
+    end
+    return token
   end
 
   if bridge then
     bridge.lastError = "CREATOR_INIT_AUTO_CAPABILITY_UNAVAILABLE"
   end
+  showCreatorDispatchFailure("InitAuto", bridge)
   return nil
 end
 
@@ -4400,12 +4438,17 @@ function MultiBot.InitAutoGroup()
   if bridge and bridge.connected == true
       and bridge.creatorInitAutoCapable == true
       and comm and type(comm.RunCreatorInitAuto) == "function" then
-    return comm.RunCreatorInitAuto("GROUP")
+    local token = comm.RunCreatorInitAuto("GROUP")
+    if not token then
+      showCreatorDispatchFailure("InitAutoGroup", bridge)
+    end
+    return token
   end
 
   if bridge then
     bridge.lastError = "CREATOR_INIT_AUTO_CAPABILITY_UNAVAILABLE"
   end
+  showCreatorDispatchFailure("InitAutoGroup", bridge)
   return nil
 end
 -- MB_CREATOR_INIT_AUTO_V1_END
