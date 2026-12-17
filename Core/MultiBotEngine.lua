@@ -2769,6 +2769,7 @@ MultiBot.SellAllBots = function(pCommand)
 	local comm = MultiBot and MultiBot.Comm or nil
 	local function showFeedback(key, color, ...)
 		local message = string.format(MultiBot.L(key), ...)
+		if key == "invTxn.unknown" then message = "[MultiBot] " .. message end
 		if comm and type(comm.ShowSystemMessage) == "function" then
 			comm.ShowSystemMessage(message, color)
 		elseif DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
@@ -2777,7 +2778,7 @@ MultiBot.SellAllBots = function(pCommand)
 	end
 
 	if not comm or type(comm.RunInventoryItemAction) ~= "function"
-		or type(MultiBot.TimerAfter) ~= "function" then
+		or type(comm.CloseInventorySaleBatch) ~= "function" or type(MultiBot.TimerAfter) ~= "function" then
 		showFeedback("sell.all.failed", "red", 0, 0)
 		return 0
 	end
@@ -2799,8 +2800,6 @@ MultiBot.SellAllBots = function(pCommand)
 		showFeedback("sell.all.busy", "yellow")
 		return 0
 	end
-
-	CancelTrade()
 
 	local targets = {}
 	local unitsButton = multiBar.buttons and multiBar.buttons["Units"] or nil
@@ -2851,8 +2850,10 @@ MultiBot.SellAllBots = function(pCommand)
 			return
 		end
 		queue.active = false
+		comm.CloseInventorySaleBatch(queue)
 
 		if queue.completed < queue.total then
+			queue.uncertain = true
 			queue.failed = queue.failed + (queue.total - queue.completed)
 			queue.completed = queue.total
 		end
@@ -2861,10 +2862,14 @@ MultiBot.SellAllBots = function(pCommand)
 			showFeedback("sell.all.success", "green", queue.succeeded, queue.total, queue.sold)
 		elseif queue.failed == 0 and queue.empty == queue.total then
 			showFeedback("sell.all.none", "yellow", queue.total)
-		elseif queue.succeeded > 0 or queue.empty > 0 then
+		elseif queue.sold > 0 or queue.succeeded > 0 or queue.empty > 0 then
 			showFeedback("sell.all.partial", "yellow", queue.succeeded, queue.total, queue.sold, queue.empty, queue.failed)
 		else
 			showFeedback("sell.all.failed", "red", queue.failed, queue.total)
+		end
+
+		if queue.uncertain then
+			showFeedback("invTxn.unknown", "yellow")
 		end
 
 		if MultiBot.inventory and MultiBot.inventory:IsVisible() and MultiBot.RefreshInventory then
@@ -2878,10 +2883,13 @@ MultiBot.SellAllBots = function(pCommand)
 		end
 
 		queue.completed = queue.completed + 1
-		moved = tonumber(moved or 0) or 0
+		-- An interrupted bot can still have confirmed sales.
+		queue.sold = queue.sold + (tonumber(moved) or 0)
+		if reason == "SALE_UNVERIFIED" or reason == "RESPONSE_MISMATCH" or reason == "TIMEOUT" then
+			queue.uncertain = true
+		end
 		if result == "OK" then
 			queue.succeeded = queue.succeeded + 1
-			queue.sold = queue.sold + moved
 		elseif reason == "ITEM_NOT_FOUND" then
 			queue.empty = queue.empty + 1
 		else
@@ -2911,7 +2919,7 @@ MultiBot.SellAllBots = function(pCommand)
 
 		queue.index = queue.index + 1
 		queue.sent = queue.sent + 1
-		local token = comm.RunInventoryItemAction(botName, "SELL_GREY", 0, 0, completeOne, { silentFeedback = true })
+		local token = comm.RunInventoryItemAction(botName, "SELL_GREY", 0, 0, completeOne, { silentFeedback = true, saleBatch = queue })
 		if token == false then
 			queue.completed = queue.completed + 1
 			queue.failed = queue.failed + 1

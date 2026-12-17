@@ -8965,7 +8965,10 @@ function Comm.RunInventoryItemAction(name, action, itemId, count, callback, opti
 
   state.inventoryItemActionSeq = (tonumber(state.inventoryItemActionSeq) or 0) + 1
   local token = tostring(math.floor(safeNow() * 1000)) .. "-item-" .. tostring(state.inventoryItemActionSeq)
+  local batch = isBulkSellAction and type(options) == "table" and options.saleBatch or nil
+  if batch and (batch ~= MultiBot._sellAllBotsQueue or not batch.active) then return false end
   state.inventoryItemActions[token] = {
+    saleBatch = batch,
     botName = name,
     botNameKey = string.lower(name),
     action = action,
@@ -8976,12 +8979,16 @@ function Comm.RunInventoryItemAction(name, action, itemId, count, callback, opti
     startedAt = safeNow(),
   }
 
-  if not Comm.Send("RUN", "ITEM_ACTION~" .. name .. "~" .. token .. "~" .. action .. "~" .. itemId .. "~" .. count) then
+  local payload = "ITEM_ACTION~" .. name .. "~" .. token .. "~" .. action .. "~" .. itemId .. "~" .. count
+  if isBulkSellAction then payload = payload .. "~V2" end
+  if not Comm.Send("RUN", payload) then
     state.inventoryItemActions[token] = nil
     return false
   end
 
-  if isBulkSellAction then
+  -- Sell All owns one deadline after the last dispatch. Individual sales
+  -- still time out independently.
+  if isBulkSellAction and not batch then
     local pending = state.inventoryItemActions[token]
     if pending then
       safeDelay(INVENTORY_ITEM_SELL_TIMEOUT_SECONDS, function()
@@ -8995,6 +9002,14 @@ function Comm.RunInventoryItemAction(name, action, itemId, count, callback, opti
     end
   end
   return token
+end
+
+function Comm.CloseInventorySaleBatch(batch)
+  if not batch then return end
+  local pending = ensureBridgeState().inventoryItemActions
+  for token, command in pairs(pending) do
+    if command.saleBatch == batch then pending[token] = nil end
+  end
 end
 
 function Comm.MarkDisconnected(reason)
