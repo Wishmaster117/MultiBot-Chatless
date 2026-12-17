@@ -45,6 +45,10 @@ function Gathering.Acknowledge(payload)
     if payload == "OFF" and settings().enabled then show("off") end
 end
 
+local function playAlertSound()
+    PlaySoundFile("Sound\\Interface\\iTellMessage.wav", "Master")
+end
+
 function Gathering.Build(parent)
     local root = parent.addButton("Gathering", 0, 180, "trade_mining", MultiBot.L("gathering.menu"))
     local menu = parent.addFrame("GatheringOptions", 30, 180, 28, 180, 30)
@@ -70,6 +74,7 @@ function Gathering.Build(parent)
             local prefs = settings()
             prefs[key] = not prefs[key]
             refresh()
+            if key == "sound" and prefs.sound then playAlertSound() end
             if index <= 3 then Gathering.Sync() end
         end
     end
@@ -113,6 +118,6 @@ function Gathering.Alert(fields, decode)
         MultiBot.L("gathering.dir" .. direction), zone)
     if prefs.coords then message = message .. string.format(" (%.1f, %.1f)", x, y) end
     MultiBot.Comm.ShowSystemMessage("[MultiBot] " .. message)
-    if prefs.sound then PlaySoundFile("Sound\\Interface\\TellMessage.wav", "Master") end
+    if prefs.sound then playAlertSound() end
     if prefs.waypoints and hasTomTom() then waypoint(zone, x, y, node .. " - " .. bot) end
 end
