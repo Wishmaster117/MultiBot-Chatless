@@ -2,7 +2,7 @@ local Gathering = {}
 MultiBot.Gathering = Gathering
 
 local options = {
-    { "enabled", "ability_hunter_tracking" },
+    { "enabled", "inv_misc_bell_01" },
     { "mining", "trade_mining" },
     { "herbs", "trade_herbalism" },
     { "coords", "inv_misc_map_01" },
@@ -46,7 +46,7 @@ function Gathering.Acknowledge(payload)
 end
 
 function Gathering.Build(parent)
-    local root = parent.addButton("Gathering", 0, 180, "ability_hunter_tracking", MultiBot.L("gathering.menu"))
+    local root = parent.addButton("Gathering", 0, 180, "trade_mining", MultiBot.L("gathering.menu"))
     local menu = parent.addFrame("GatheringOptions", 30, 180, 28, 180, 30)
     menu:Hide()
     local buttons = {}
