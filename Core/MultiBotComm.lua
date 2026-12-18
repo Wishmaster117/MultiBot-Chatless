@@ -18,14 +18,14 @@ local OUTFIT_CAPABILITY = "OUTFIT_V1"
 local INVENTORY_CAPABILITY = "INVENTORY_V1"
 local INVENTORY_EXACT_CAPABILITY = "INVENTORY_EXACT_V1"
 local INVENTORY_ITEM_MOVE_CAPABILITY = "ITEM_MOVE_V1"
-local INVENTORY_ITEM_TRADE_CAPABILITY = "ITEM_TRADE_V1"
+local INVENTORY_ITEM_TRADE_CAPABILITY = "ITEM_TRADE_V2"
 local INVENTORY_ITEM_DEPOSIT_EXACT_CAPABILITY = "ITEM_DEPOSIT_EXACT_V1"
 local INVENTORY_ITEM_EQUIP_CAPABILITY = "ITEM_EQUIP_V1"
 local INVENTORY_ITEM_UNEQUIP_CAPABILITY = "ITEM_UNEQUIP_V1"
 local INVENTORY_ITEM_DESTROY_CAPABILITY = "ITEM_DESTROY_V1"
 local INVENTORY_ITEM_USE_CAPABILITY = "ITEM_USE_V1"
-local INVENTORY_ITEM_SELL_CAPABILITY = "ITEM_SELL_SINGLE_V1"
-local INVENTORY_BULK_SELL_CAPABILITY = "INVENTORY_BULK_SELL_V1"
+local INVENTORY_ITEM_SELL_CAPABILITY = "ITEM_SELL_SINGLE_V2"
+local INVENTORY_BULK_SELL_CAPABILITY = "INVENTORY_BULK_SELL_V2"
 local INVENTORY_OPEN_CAPABILITY = "INVENTORY_OPEN_V1"
 local GROUP_ROLL_CAPABILITY = "GROUP_ROLL_V1"
 local ENCHANT_TRADE_CAPABILITY = "ENCHANT_TRADE_V1"
@@ -6451,7 +6451,7 @@ function Comm.IsInventoryItemTradeCapable()
   return state.connected == true and state.inventoryExactCapable == true and state.inventoryItemTradeCapable == true
 end
 
-function Comm.RunInventoryItemTrade(name, srcBag, srcSlot, srcItemId, srcCount)
+function Comm.RunInventoryItemTrade(name, srcBag, srcSlot, srcItemId, srcCount, guidCounter)
   local state = ensureBridgeState()
   name = trim(name)
 
@@ -6464,6 +6464,18 @@ function Comm.RunInventoryItemTrade(name, srcBag, srcSlot, srcItemId, srcCount)
     return false
   end
   if srcBag == nil or srcSlot == nil or not srcItemId or not srcCount then
+    return false
+  end
+
+  -- Preserve all 64 bits and bind the click to the visible snapshot.
+  local view = MultiBot.inventory
+  local snapshot = view and view.exactSnapshot
+  local location = snapshot and snapshot.itemsByPosition[srcBag .. ":" .. srcSlot]
+  if not location or not view:IsVisible() or view.name ~= name or snapshot.botName ~= name
+      or location.itemId ~= srcItemId or location.count ~= srcCount
+      or type(guidCounter) ~= "string" or location.guidCounter ~= guidCounter
+      or not guidCounter:match("^[1-9]%d*$") or #guidCounter > 20
+      or (#guidCounter == 20 and guidCounter > "18446744073709551615") then
     return false
   end
 
@@ -6494,7 +6506,7 @@ function Comm.RunInventoryItemTrade(name, srcBag, srcSlot, srcItemId, srcCount)
 
   local payload = table.concat({
     "ITEM_TRADE", name, token,
-    tostring(srcBag), tostring(srcSlot), tostring(srcItemId), tostring(srcCount),
+    tostring(srcBag), tostring(srcSlot), tostring(srcItemId), tostring(srcCount), guidCounter,
   }, "~")
 
   if not Comm.Send("RUN", payload) then
@@ -6879,7 +6891,7 @@ function Comm.IsInventoryItemSellCapable()
   return state.connected == true and state.inventoryExactCapable == true and state.inventoryItemSellCapable == true
 end
 
-function Comm.RunInventoryItemSell(name, srcBag, srcSlot, srcItemId, srcCount)
+function Comm.RunInventoryItemSell(name, srcBag, srcSlot, srcItemId, srcCount, guidCounter)
   local state = ensureBridgeState()
   name = trim(name)
 
@@ -6892,6 +6904,18 @@ function Comm.RunInventoryItemSell(name, srcBag, srcSlot, srcItemId, srcCount)
     return false
   end
   if srcBag == nil or srcSlot == nil or not srcItemId or not srcCount then
+    return false
+  end
+
+  -- Preserve all 64 bits and bind the click to the visible snapshot.
+  local view = MultiBot.inventory
+  local snapshot = view and view.exactSnapshot
+  local location = snapshot and snapshot.itemsByPosition[srcBag .. ":" .. srcSlot]
+  if not location or not view:IsVisible() or view.name ~= name or snapshot.botName ~= name
+      or location.itemId ~= srcItemId or location.count ~= srcCount
+      or type(guidCounter) ~= "string" or location.guidCounter ~= guidCounter
+      or not guidCounter:match("^[1-9]%d*$") or #guidCounter > 20
+      or (#guidCounter == 20 and guidCounter > "18446744073709551615") then
     return false
   end
 
@@ -6922,7 +6946,7 @@ function Comm.RunInventoryItemSell(name, srcBag, srcSlot, srcItemId, srcCount)
 
   local payload = table.concat({
     "ITEM_SELL", name, token,
-    tostring(srcBag), tostring(srcSlot), tostring(srcItemId), tostring(srcCount),
+    tostring(srcBag), tostring(srcSlot), tostring(srcItemId), tostring(srcCount), guidCounter,
   }, "~")
 
   if not Comm.Send("RUN", payload) then
@@ -8941,7 +8965,10 @@ function Comm.RunInventoryItemAction(name, action, itemId, count, callback, opti
 
   state.inventoryItemActionSeq = (tonumber(state.inventoryItemActionSeq) or 0) + 1
   local token = tostring(math.floor(safeNow() * 1000)) .. "-item-" .. tostring(state.inventoryItemActionSeq)
+  local batch = isBulkSellAction and type(options) == "table" and options.saleBatch or nil
+  if batch and (batch ~= MultiBot._sellAllBotsQueue or not batch.active) then return false end
   state.inventoryItemActions[token] = {
+    saleBatch = batch,
     botName = name,
     botNameKey = string.lower(name),
     action = action,
@@ -8952,12 +8979,47 @@ function Comm.RunInventoryItemAction(name, action, itemId, count, callback, opti
     startedAt = safeNow(),
   }
 
-  if not Comm.Send("RUN", "ITEM_ACTION~" .. name .. "~" .. token .. "~" .. action .. "~" .. itemId .. "~" .. count) then
+  local payload = "ITEM_ACTION~" .. name .. "~" .. token .. "~" .. action .. "~" .. itemId .. "~" .. count
+  if isBulkSellAction then payload = payload .. "~V2" end
+  if not Comm.Send("RUN", payload) then
     state.inventoryItemActions[token] = nil
     return false
   end
 
+  -- Sell All owns one deadline after the last dispatch. Individual sales
+  -- still time out independently.
+  if isBulkSellAction and not batch then
+    local pending = state.inventoryItemActions[token]
+    if pending then
+      safeDelay(INVENTORY_ITEM_SELL_TIMEOUT_SECONDS, function()
+        if state.inventoryItemActions[token] ~= pending then return end
+        -- Warn once but keep the token for a late receipt. Never retry the sale
+        -- or complete the caller's callback twice.
+        pending.saleTimedOut = true
+        local timeoutCallback = pending.callback
+        pending.callback = nil
+        local receiptGraceSeconds = 25
+        safeDelay(receiptGraceSeconds, function()
+          if state.inventoryItemActions[token] == pending then
+            state.inventoryItemActions[token] = nil
+          end
+        end)
+        if MultiBot.OnBridgeInventoryItemActionResult then
+          MultiBot.OnBridgeInventoryItemActionResult(name, action, 0, "ERR", "TIMEOUT", 0, pending)
+        end
+        if timeoutCallback then timeoutCallback(name, action, 0, "ERR", "TIMEOUT", 0, pending) end
+      end)
+    end
+  end
   return token
+end
+
+function Comm.CloseInventorySaleBatch(batch)
+  if not batch then return end
+  local pending = ensureBridgeState().inventoryItemActions
+  for token, command in pairs(pending) do
+    if command.saleBatch == batch then pending[token] = nil end
+  end
 end
 
 function Comm.MarkDisconnected(reason)
@@ -12758,7 +12820,7 @@ local function handleInventoryItemTradeResponse(payload, state)
   local responseMatches = string.lower(botName) == command.botNameKey and
     srcBag == command.srcBag and srcSlot == command.srcSlot and
     srcItemId == command.srcItemId and srcCount == command.srcCount and
-    ((status == "OK" and tradeSlot >= 0 and tradeSlot <= 5) or status == "ERR")
+    ((status == "OK" and reason == "OK" and tradeSlot >= 0 and tradeSlot <= 5) or status == "ERR")
 
   state.inventoryItemTrades[token] = nil
   if not responseMatches then
@@ -13943,8 +14005,8 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
 
     local responseMatches = string.lower(botName) == command.botNameKey and
       srcBag == command.srcBag and srcSlot == command.srcSlot and srcItemId == command.srcItemId and
-      soldCount <= command.srcCount and
-      ((status == "OK" and soldCount >= 1) or (status == "ERR" and soldCount == 0))
+      ((status == "OK" and reason == "OK" and soldCount == command.srcCount)
+        or (status == "ERR" and reason ~= "OK" and soldCount == 0))
 
     state.inventoryItemSells[token] = nil
     if not responseMatches then
@@ -14108,6 +14170,7 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
     botName = trim(urlDecodeField(botName))
     token = trim(token)
     action = string.upper(trim(action))
+    local rawId, rawCount = itemId, moved
     itemId = tonumber(itemId or "0") or 0
     result = trim(result)
     reason = trim(urlDecodeField(reason))
@@ -14117,6 +14180,17 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
 
     local command = state.inventoryItemActions and state.inventoryItemActions[token] or nil
     if command then
+      if command.action == "SELL_GREY" or command.action == "SELL_VENDOR" then
+        if string.lower(botName) ~= command.botNameKey or action ~= command.action or rawId ~= "0"
+            or not parseBoundedInteger(rawCount, 0, 4294967295)
+            or not ((result == "OK" and reason == "OK" and moved > 0)
+              or (result == "ERR" and reason ~= "" and reason ~= "OK")) then
+          if command.saleTimedOut then return true end
+          botName, action, itemId = command.botName, command.action, 0
+          result, reason, moved = "ERR", "RESPONSE_MISMATCH", 0
+        end
+        state.inventoryItemActions[token] = nil
+      end
       command.botName = botName ~= "" and botName or command.botName
       command.action = action ~= "" and action or command.action
       command.itemId = itemId > 0 and itemId or command.itemId
