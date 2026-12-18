@@ -2480,7 +2480,7 @@ end
 
 -- MB_CANONICAL_PAGINATION_ORDER_A2_V1_BEGIN
 local function createBrowseButton(controlFrame)
-    controlFrame.addButton("Browse", 0, 180, "Interface\\AddOns\\MultiBot\\Icons\\browse.blp", MultiBot.L("tips.units.browse"))
+    controlFrame.addButton("Browse", 0, 210, "Interface\\AddOns\\MultiBot\\Icons\\browse.blp", MultiBot.L("tips.units.browse"))
         .doLeft = function()
             local unitsButton = MultiBot.frames.MultiBar.buttons[UNITS_BUTTON_NAME]
             local unitsFrame = unitsButton.parent.frames[UNITS_FRAME_NAME]
@@ -2528,6 +2528,7 @@ function MultiBot.InitializeUnitsRootUI(tMultiBar)
     createPvpStatsControls(controlFrame)
     createAllBotsCommands(controlFrame)
     createInviteControls(controlFrame)
+    MultiBot.Gathering.Build(controlFrame)
     createBrowseButton(controlFrame)
     if MultiBot.BuildRTIControlUI then
         MultiBot.BuildRTIControlUI(controlFrame)

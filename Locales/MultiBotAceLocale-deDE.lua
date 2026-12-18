@@ -4,6 +4,25 @@ if type(register) ~= "function" then
 end
 
 local deDEValues = {
+  ["gathering.menu"] = "Sammelhinweise",
+  ["gathering.enabled"] = "Hinweise von Gruppenbots mit aktivem Sammeln",
+  ["gathering.mining"] = "Bergbau",
+  ["gathering.herbs"] = "Kräuterkunde",
+  ["gathering.coords"] = "Koordinaten anzeigen",
+  ["gathering.waypoints"] = "Automatische TomTom-Wegpunkte",
+  ["gathering.sound"] = "Hinweiston",
+  ["gathering.unavailable"] = "Eine Verbindung zur kompatiblen Bridge ist erforderlich.",
+  ["gathering.off"] = "Sammelhinweise sind auf diesem Server deaktiviert.",
+  ["gathering.missing"] = "TomTom ist nicht verfügbar.",
+  ["gathering.alert"] = "%s hat %s entdeckt, %d Meter Richtung %s. %s",
+  ["gathering.dir0"] = "Norden",
+  ["gathering.dir1"] = "Nordwesten",
+  ["gathering.dir2"] = "Westen",
+  ["gathering.dir3"] = "Südwesten",
+  ["gathering.dir4"] = "Süden",
+  ["gathering.dir5"] = "Südosten",
+  ["gathering.dir6"] = "Osten",
+  ["gathering.dir7"] = "Nordosten",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "Verwendung: /mbdebug enchant [Bot] (oder einen Bot anvisieren)",
   ["debug.enchant.bridge_unavailable"] = "Die Bridge ist nicht verfügbar.",

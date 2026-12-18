@@ -4,6 +4,25 @@ if type(register) ~= "function" then
 end
 
 local enGBValues = {
+  ["gathering.menu"] = "Gathering alerts",
+  ["gathering.enabled"] = "Enable alerts for party bots with Gather active",
+  ["gathering.mining"] = "Mining",
+  ["gathering.herbs"] = "Herbalism",
+  ["gathering.coords"] = "Show coordinates",
+  ["gathering.waypoints"] = "Automatic TomTom waypoints",
+  ["gathering.sound"] = "Play alert sound",
+  ["gathering.unavailable"] = "Gathering alerts require a connected, compatible Bridge.",
+  ["gathering.off"] = "Gathering alerts are disabled on this server.",
+  ["gathering.missing"] = "TomTom is unavailable.",
+  ["gathering.alert"] = "%s spotted %s, %d yards %s. %s",
+  ["gathering.dir0"] = "north",
+  ["gathering.dir1"] = "northwest",
+  ["gathering.dir2"] = "west",
+  ["gathering.dir3"] = "southwest",
+  ["gathering.dir4"] = "south",
+  ["gathering.dir5"] = "southeast",
+  ["gathering.dir6"] = "east",
+  ["gathering.dir7"] = "northeast",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "Usage: /mbdebug enchant [bot] (or target a bot)",
   ["debug.enchant.bridge_unavailable"] = "Bridge is unavailable.",

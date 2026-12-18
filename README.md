@@ -649,3 +649,9 @@ SHA-256 E6878BEF7F3CBD31EC6D78BDDBC73C3AA059DE4DD2A5B0486DE96970D514F80C
 ```
 
 The main cleanup now resumes with the remaining automatic chat-path inventory. The external Beast Master module migration remains deferred until the end of the main cleanup.
+
+### Gathering alerts
+
+Open **Units → Gathering alerts** to opt in on this character. Turn on **Gather** for each controlled party bot that should report nodes. A bot with Gather off can still harvest nearby nodes through the Playerbots Loot strategy. Changing the alert filters never changes bot strategies.
+
+The flyout controls alerts, mining, herbalism, coordinates, automatic TomTom waypoints and sound. Waypoints require TomTom. Hiding coordinates only affects the local message. Bridge must advertise `GATHERING_ALERTS_V1` and the administrator must enable gathering alerts. No separate waypoint addon is needed.

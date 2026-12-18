@@ -4,6 +4,25 @@ if type(register) ~= "function" then
 end
 
 local ruRUValues = {
+  ["gathering.menu"] = "Оповещения о ресурсах",
+  ["gathering.enabled"] = "Оповещения от ботов группы с активным сбором",
+  ["gathering.mining"] = "Горное дело",
+  ["gathering.herbs"] = "Травничество",
+  ["gathering.coords"] = "Показать координаты",
+  ["gathering.waypoints"] = "Автоматические метки TomTom",
+  ["gathering.sound"] = "Звуковой сигнал",
+  ["gathering.unavailable"] = "Требуется подключение к совместимому Bridge.",
+  ["gathering.off"] = "Оповещения отключены на сервере.",
+  ["gathering.missing"] = "TomTom недоступен.",
+  ["gathering.alert"] = "%s обнаружил ресурс «%s», %d м на %s. %s",
+  ["gathering.dir0"] = "север",
+  ["gathering.dir1"] = "северо-запад",
+  ["gathering.dir2"] = "запад",
+  ["gathering.dir3"] = "юго-запад",
+  ["gathering.dir4"] = "юг",
+  ["gathering.dir5"] = "юго-восток",
+  ["gathering.dir6"] = "восток",
+  ["gathering.dir7"] = "северо-восток",
   -- MB_ENCHANT_DIAGNOSTIC_I18N_V1_BEGIN
   ["debug.enchant.usage"] = "Использование: /mbdebug enchant [бот] (или выберите бота целью)",
   ["debug.enchant.bridge_unavailable"] = "Bridge недоступен.",
