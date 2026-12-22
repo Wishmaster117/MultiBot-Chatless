@@ -1564,6 +1564,26 @@ local zhCNValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] 未找到可重置的机器人。",
   ["reset.feedback.failed.generic"] = "[MultiBot] 无法完成重置。",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "跟随",
+  ["binding.stay"] = "停留",
+  ["binding.toggle_follow_stay"] = "切换跟随/停留",
+  ["binding.flee"] = "逃跑",
+  ["binding.attack_all"] = "攻击我的目标：所有机器人",
+  ["binding.attack_tank"] = "攻击我的目标：坦克",
+  ["binding.attack_dps"] = "攻击我的目标：DPS",
+  ["binding.attack_melee"] = "攻击我的目标：近战",
+  ["binding.attack_ranged"] = "攻击我的目标：远程",
+  ["binding.attack_rti"] = "攻击 RTI 目标",
+  ["binding.pull_rti"] = "拉取 RTI 目标",
+  ["binding.summon"] = "团队召唤",
+  ["binding.drink"] = "团队饮水",
+  ["binding.release"] = "团队释放",
+  ["binding.revive"] = "团队复活",
+  ["binding.passive"] = "切换被动模式",
+  ["binding.toggle_ui"] = "显示/隐藏 MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

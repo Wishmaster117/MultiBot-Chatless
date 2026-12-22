@@ -1569,6 +1569,26 @@ local enGBValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] No bots found to reset.",
   ["reset.feedback.failed.generic"] = "[MultiBot] The reset could not be completed.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Follow",
+  ["binding.stay"] = "Stay",
+  ["binding.toggle_follow_stay"] = "Toggle Follow/Stay",
+  ["binding.flee"] = "Flee",
+  ["binding.attack_all"] = "Attack my target: all bots",
+  ["binding.attack_tank"] = "Attack my target: tanks",
+  ["binding.attack_dps"] = "Attack my target: DPS",
+  ["binding.attack_melee"] = "Attack my target: melee",
+  ["binding.attack_ranged"] = "Attack my target: ranged",
+  ["binding.attack_rti"] = "Attack RTI target",
+  ["binding.pull_rti"] = "Pull RTI target",
+  ["binding.summon"] = "Group Summon",
+  ["binding.drink"] = "Group Drink",
+  ["binding.release"] = "Group Release",
+  ["binding.revive"] = "Group Revive",
+  ["binding.passive"] = "Toggle Passive Mode",
+  ["binding.toggle_ui"] = "Show/hide MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

@@ -1574,6 +1574,26 @@ local frFRValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] Aucun bot à réinitialiser.",
   ["reset.feedback.failed.generic"] = "[MultiBot] La réinitialisation n'a pas pu être effectuée.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Suivre",
+  ["binding.stay"] = "Rester",
+  ["binding.toggle_follow_stay"] = "Basculer Suivre/Rester",
+  ["binding.flee"] = "Fuir",
+  ["binding.attack_all"] = "Attaquer ma cible : tous les bots",
+  ["binding.attack_tank"] = "Attaquer ma cible : tanks",
+  ["binding.attack_dps"] = "Attaquer ma cible : DPS",
+  ["binding.attack_melee"] = "Attaquer ma cible : mêlée",
+  ["binding.attack_ranged"] = "Attaquer ma cible : distance",
+  ["binding.attack_rti"] = "Attaquer la cible RTI",
+  ["binding.pull_rti"] = "Pull la cible RTI",
+  ["binding.summon"] = "Invocation de Groupe",
+  ["binding.drink"] = "Boire en Groupe",
+  ["binding.release"] = "Libération de Groupe",
+  ["binding.revive"] = "Ressuscitation de Groupe",
+  ["binding.passive"] = "Basculer le mode passif",
+  ["binding.toggle_ui"] = "Afficher/masquer MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 
