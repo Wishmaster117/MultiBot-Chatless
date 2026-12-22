@@ -12820,7 +12820,7 @@ local function handleInventoryItemTradeResponse(payload, state)
   local responseMatches = string.lower(botName) == command.botNameKey and
     srcBag == command.srcBag and srcSlot == command.srcSlot and
     srcItemId == command.srcItemId and srcCount == command.srcCount and
-    ((status == "OK" and reason == "OK" and tradeSlot >= 0 and tradeSlot <= 5) or status == "ERR")
+    ((status == "OK" and reason == "OK" and tradeSlot >= 0 and tradeSlot <= 6) or status == "ERR")
 
   state.inventoryItemTrades[token] = nil
   if not responseMatches then
