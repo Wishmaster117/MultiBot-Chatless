@@ -41,14 +41,10 @@ local function orderButton(name)
     return buttonAt(isExpanded() and ("Expand" .. name) or name, "Left")
 end
 
--- The bar shows Follow while the bots stay; in the expanded layout the lit button is the order given.
+-- Every acknowledged order sets ExpandStay, in both layouts; the compact Stay and Follow buttons are hidden while expanded.
 local function isStaying()
-    if isExpanded() then
-        return buttonAt("ExpandStay", "Left").state == true
-    end
-
-    local follow, stay = buttonAt("Follow", "Left"), buttonAt("Stay", "Left")
-    return follow ~= nil and follow:IsShown() and not (stay ~= nil and stay:IsShown())
+    local button = buttonAt("ExpandStay", "Left")
+    return button ~= nil and button.state == true
 end
 
 local function togglePassive()
