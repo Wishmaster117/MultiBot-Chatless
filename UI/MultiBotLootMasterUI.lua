@@ -17,10 +17,12 @@ local assignedLootKeys = {}
 local recentLootByCandidate = {}
 local lootHistory = {}
 
-local FRAME_WIDTH = 480
+local FRAME_WIDTH = 492
 local FRAME_HEIGHT = 460
 local ITEM_ROW_HEIGHT = 64
+local ITEM_VIEW_HEIGHT = 268
 local DROPDOWN_WIDTH = 220
+local CANDIDATES_PER_COLUMN = 20
 local MAX_MASTER_LOOT_CANDIDATES = 40
 local RECENT_LOOT_PENALTY_SECONDS = 120
 local LOOT_HISTORY_LINE_HEIGHT = 14
@@ -1594,19 +1596,11 @@ local function BuildUnitClassLookup()
 end
 
 local function GetCandidateScanLimit()
-    local raidCount = 0
     local partyCount = 0
 
-    if GetNumRaidMembers then
-        raidCount = GetNumRaidMembers() or 0
-    end
-
-    if raidCount > 0 then
-        if raidCount > MAX_MASTER_LOOT_CANDIDATES then
-            return MAX_MASTER_LOOT_CANDIDATES
-        end
-
-        return raidCount
+    -- A raid's candidate index is the group slot, so empty slots leave nil holes anywhere in 1..40.
+    if GetNumRaidMembers and (GetNumRaidMembers() or 0) > 0 then
+        return MAX_MASTER_LOOT_CANDIDATES
     end
 
     if GetNumPartyMembers then
@@ -1630,11 +1624,7 @@ local function BuildCandidateList(slot)
     for index = 1, limit do
         local name = GetCandidateName(index)
 
-        if not name then
-            break
-        end
-
-        if not seen[name] then
+        if name and not seen[name] then
             seen[name] = true
 
             local className, classToken = GetCandidateClassInfo(name)
@@ -1654,7 +1644,21 @@ local function BuildCandidateList(slot)
         end
     end
 
+    -- Classes stay together, ranked by their best member, so the first entry is still the best candidate.
+    local classBest = {}
+    for _, candidate in ipairs(candidates) do
+        local class = candidate.classFile or ""
+        classBest[class] = math.max(classBest[class] or 0, candidate.lootScore or 0)
+    end
+
     table.sort(candidates, function(left, right)
+        local leftClass, rightClass = left.classFile or "", right.classFile or ""
+        if leftClass ~= rightClass then
+            if classBest[leftClass] == classBest[rightClass] then
+                return leftClass < rightClass
+            end
+            return classBest[leftClass] > classBest[rightClass]
+        end
         if (left.lootScore or 0) == (right.lootScore or 0) then
             return tostring(left.name or "") < tostring(right.name or "")
         end
@@ -1851,6 +1855,17 @@ local function IsLootSlotAssignedLocally(slot)
     return key and assignedLootKeys[key] ~= nil
 end
 
+-- A scroll frame may clip only the drawing, and an unseen Assign button must not hand out loot.
+local function UpdateRowButtons(frame, offset)
+    for index, row in ipairs(frame.rows) do
+        local buttonCenter = (index - 1) * (ITEM_ROW_HEIGHT + 8) + 41 - offset
+        local inView = buttonCenter > 5 and buttonCenter < ITEM_VIEW_HEIGHT - 5
+
+        row.selectButton:EnableMouse(inView)
+        row.assignButton:EnableMouse(inView)
+    end
+end
+
 local function CreateBasicFrame()
     local widget
     local frame
@@ -1952,9 +1967,19 @@ local function CreateBasicFrame()
 
     frame.historyLines = {}
 
-    frame.content = CreateFrame("Frame", nil, contentParent)
-    frame.content:SetPoint("TOPLEFT", frame.status, "BOTTOMLEFT", 0, -16)
-    frame.content:SetPoint("BOTTOMRIGHT", frame.history, "TOPRIGHT", 0, 8)
+    frame.itemScroll = CreateFrame("ScrollFrame", "MultiBotLootMasterItemScrollFrame", contentParent, "UIPanelScrollFrameTemplate")
+    frame.itemScroll:SetPoint("TOPLEFT", frame.status, "BOTTOMLEFT", 0, -16)
+    frame.itemScroll:SetWidth(FRAME_WIDTH - 64)
+    frame.itemScroll:SetHeight(ITEM_VIEW_HEIGHT)
+    frame.itemScroll:HookScript("OnVerticalScroll", function(_, offset)
+        CloseAllDropdowns()
+        UpdateRowButtons(frame, offset)
+    end)
+
+    frame.content = CreateFrame("Frame", nil, frame.itemScroll)
+    frame.content:SetWidth(FRAME_WIDTH - 64)
+    frame.content:SetHeight(1)
+    frame.itemScroll:SetScrollChild(frame.content)
 
     frame.rows = {}
     UpdateLootHistoryFrame(frame)
@@ -1981,7 +2006,7 @@ local function AcquireRow(frame, index)
     row.index = index
 
     row:SetParent(frame.content)
-    row:SetWidth(FRAME_WIDTH - 52)
+    row:SetWidth(FRAME_WIDTH - 64)
     row:SetHeight(ITEM_ROW_HEIGHT)
     row:ClearAllPoints()
 
@@ -2050,9 +2075,13 @@ local function AcquireRow(frame, index)
 
             ownerRow.dropdown = ownerRow.dropdown or CreateFrame("Frame", nil, UIParent)
             local dropdown = ownerRow.dropdown
+            local columns = math.ceil(#candidates / CANDIDATES_PER_COLUMN)
+            local perColumn = math.ceil(#candidates / columns)
             dropdown:SetFrameStrata("TOOLTIP")
-            dropdown:SetWidth(DROPDOWN_WIDTH + 72)
-            dropdown:SetHeight((#candidates * 22) + 12)
+            dropdown:SetClampedToScreen(true)
+            dropdown:EnableMouse(true)
+            dropdown:SetWidth(columns * (DROPDOWN_WIDTH + 72))
+            dropdown:SetHeight((perColumn * 22) + 12)
             dropdown:ClearAllPoints()
             dropdown:SetPoint("TOPLEFT", self, "BOTTOMLEFT", 0, -2)
             dropdown:SetBackdrop({
@@ -2090,14 +2119,11 @@ local function AcquireRow(frame, index)
                     button.classIcon:SetAllPoints(button.classIconButton)
                 end
 
+                local x = 8 + math.floor((i - 1) / perColumn) * (DROPDOWN_WIDTH + 72)
+                local y = -6 - ((i - 1) % perColumn) * 22
                 button:ClearAllPoints()
-                if i == 1 then
-                    button:SetPoint("TOPLEFT", dropdown, "TOPLEFT", 8, -6)
-                    button:SetPoint("TOPRIGHT", dropdown, "TOPRIGHT", -8, -6)
-                else
-                    button:SetPoint("TOPLEFT", dropdown.buttons[i - 1], "BOTTOMLEFT", 0, -2)
-                    button:SetPoint("TOPRIGHT", dropdown.buttons[i - 1], "BOTTOMRIGHT", 0, -2)
-                end
+                button:SetPoint("TOPLEFT", dropdown, "TOPLEFT", x, y)
+                button:SetPoint("TOPRIGHT", dropdown, "TOPLEFT", x + DROPDOWN_WIDTH + 56, y)
 
                 local classIcon = GetClassIconTexture(candidate.classFile)
                 local classIconCoords = GetClassIconCoords(candidate.classFile)
@@ -2418,6 +2444,9 @@ function LootMasterUI:Refresh()
         end
     end
 
+    frame.content:SetHeight(math.max(1, (rowIndex - 1) * (ITEM_ROW_HEIGHT + 8) - 8))
+    UpdateRowButtons(frame, frame.itemScroll:GetVerticalScroll())
+
     if rowIndex == 1 then
         frame.status:SetText(MBLocal("lootmaster.status.no_loot", "No loot available."))
         return
@@ -2439,6 +2468,7 @@ function LootMasterUI:Open()
     local frame = self:EnsureFrame()
 
     frame:Show()
+    frame.itemScroll:SetVerticalScroll(0)
 
     if frame.Raise then
         frame:Raise()
