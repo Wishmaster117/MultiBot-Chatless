@@ -988,7 +988,7 @@ local function restoreMainBarSavedStates()
 		return getMainBarButton("RTSC")
 	end, function()
 		if MultiBot.frames and MultiBot.frames["MultiBar"] then
-			MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y - 34)
+			MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y - MultiBot.GetMainBarRtscShift())
 		end
 	end)
 
@@ -1421,6 +1421,9 @@ function MultiBot.HandleMultiBotEvent(event, ...)
     if(event == "ADDON_LOADED" and arg1 == "MultiBot") then
 	        -- Core startup helpers are now routed via lifecycle (OnInitialize/OnEnable).
 	        -- [EXISTANT] restauration des positions / états
+		if MultiBot.ApplyMainBarScale then
+			MultiBot.ApplyMainBarScale()
+		end
 		restoreBoundFramePoints()
 
 	        -- Restore MultiBot bar visibility from saved state (default visible).

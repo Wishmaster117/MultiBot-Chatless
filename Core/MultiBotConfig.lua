@@ -28,6 +28,7 @@ local UI_DEFAULTS = {
     disableAutoCollapse = false,
     autoHideEnabled = false,
     autoHideDelay = 60,
+    scale = 100,
   },
 }
 
@@ -375,4 +376,39 @@ function MultiBot.SetMainBarAutoHideDelay(value)
     MultiBot.RefreshMainBarAutoHideState()
   end
   return mainBar.autoHideDelay
+end
+
+local function normalizeMainBarScale(value)
+  if type(value) ~= "number" or value ~= value then
+    return UI_DEFAULTS.mainBar.scale
+  end
+  if value < 50 then
+    return 50
+  end
+  if value > 150 then
+    return 150
+  end
+  return value
+end
+
+function MultiBot.GetMainBarScale()
+  local mainBar = MultiBot.Store and MultiBot.Store.GetMainBarStore and MultiBot.Store.GetMainBarStore()
+  local value = mainBar and mainBar.scale
+  if type(value) == "number" and value > 0 then
+    return normalizeMainBarScale(value)
+  end
+
+  return UI_DEFAULTS.mainBar.scale
+end
+
+function MultiBot.SetMainBarScale(value)
+  local mainBar = MultiBot.Store and MultiBot.Store.EnsureMainBarStore and MultiBot.Store.EnsureMainBarStore()
+  if not mainBar then
+    return UI_DEFAULTS.mainBar.scale
+  end
+  mainBar.scale = normalizeMainBarScale(value)
+  if MultiBot.ApplyMainBarScale then
+    MultiBot.ApplyMainBarScale()
+  end
+  return mainBar.scale
 end

@@ -263,15 +263,20 @@ local function toggleMasters(button)
     MultiBot.frames["MultiBar"].buttons["Masters"]:Hide()
 end
 
+-- One button row, in UIParent units; with RTSC on the bar sits this far above its resting place.
+function MultiBot.GetMainBarRtscShift()
+    return 34 * MultiBot.frames["MultiBar"]:GetScale()
+end
+
 local function toggleRTSC(button)
     if MultiBot.OnOffSwitch(button) then
-        MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y + 34)
+        MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y + MultiBot.GetMainBarRtscShift())
         MultiBot.frames["MultiBar"].frames["RTSC"]:Show()
         MultiBot.ActionToGroup("rtsc")
         return
     end
 
-    MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y - 34)
+    MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y - MultiBot.GetMainBarRtscShift())
     MultiBot.frames["MultiBar"].frames["RTSC"]:Hide()
     MultiBot.ActionToGroup("rtsc reset")
 end
@@ -949,6 +954,50 @@ local function createCombatStrategiesButton(mainFrame)
 	})
 end
 
+local mainBarScalePending = false
+
+-- The bar's x/y stay in UIParent units; setPoint divides them by the new scale, so the bottom right corner does not move.
+function MultiBot.ApplyMainBarScale()
+    local multiBar = MultiBot.frames and MultiBot.frames["MultiBar"]
+    if not multiBar then
+        return
+    end
+
+    -- The client blocks SetScale/SetPoint on the bar in combat; PLAYER_REGEN_ENABLED applies the saved value.
+    if InCombatLockdown() then
+        mainBarScalePending = true
+        return
+    end
+    local wasPending = mainBarScalePending
+    mainBarScalePending = false
+
+    local scale = (MultiBot.GetMainBarScale and MultiBot.GetMainBarScale() or 100) / 100
+    if multiBar:GetScale() == scale and not wasPending then
+        return
+    end
+
+    -- With RTSC on the bar sits one RTSC row above its resting place: keep the bottom of that row where it is.
+    local rtscButton = multiBar.frames["Main"] and multiBar.frames["Main"].buttons["RTSC"]
+    local rtscOn = rtscButton and rtscButton.state == true
+    local y = multiBar.y
+    if rtscOn then
+        y = y - MultiBot.GetMainBarRtscShift()
+    end
+    multiBar:SetScale(scale)
+    if rtscOn then
+        y = y + MultiBot.GetMainBarRtscShift()
+    end
+    multiBar.setPoint(multiBar.x, y)
+end
+
+local mainBarScaleEvents = CreateFrame("Frame")
+mainBarScaleEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+mainBarScaleEvents:SetScript("OnEvent", function()
+    if mainBarScalePending then
+        MultiBot.ApplyMainBarScale()
+    end
+end)
+
 local function saveMultiBarPosition()
     local multiBar = MultiBot.frames and MultiBot.frames["MultiBar"]
     if not multiBar or not MultiBot.SetSavedLayoutValue or not MultiBot.toPoint then
@@ -1045,6 +1094,8 @@ syncMainBarDetectorPosition = function(state)
         return
     end
 
+    local hotspotSize = MAINBAR_AUTOHIDE_HOTSPOT_SIZE * multiBar:GetScale()
+    detector:SetSize(hotspotSize, hotspotSize)
     detector:ClearAllPoints()
     detector:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", multiBar.x or 0, multiBar.y or 0)
     state.syncedX = multiBar.x or 0
@@ -1160,6 +1211,10 @@ function MultiBot.InitializeMainUI(tMultiBar)
     then
         local originalSetPoint = autoHideState.multiBar.setPoint
         autoHideState.multiBar.setPoint = function(...)
+            -- StopMovingOrSizing leaves the bar anchored to another point.
+            if not InCombatLockdown() then
+                autoHideState.multiBar:ClearAllPoints()
+            end
             originalSetPoint(...)
             syncMainBarDetectorPosition(autoHideState)
             markMainBarInteraction(autoHideState)

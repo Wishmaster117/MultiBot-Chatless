@@ -304,8 +304,13 @@ MultiBot.toPoint = function(pFrame)
 	    local xRight  = (type(getRight) == "function" and getRight(pFrame)) or 0
 	    local yBottom = (type(getBottom) == "function" and getBottom(pFrame)) or 0
 	    -- Offset vers BOTTOMRIGHT (négatif ou nul)
-	    local offX = xRight - uiRight
-	    local offY = yBottom
+	    -- GetRight/GetBottom are in the frame's own scale (the main bar is scaled); the saved point is in UIParent units.
+	    local ratio = 1
+	    if pFrame.GetEffectiveScale and UIParent and UIParent.GetEffectiveScale then
+	        ratio = pFrame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+	    end
+	    local offX = xRight * ratio - uiRight
+	    local offY = yBottom * ratio
     -- Arrondi au plus proche pour éviter la dérive cumulée
     return math.floor(offX + 0.5), math.floor(offY + 0.5)
 end
@@ -1895,7 +1900,9 @@ MultiBot.newFrame = function(pParent, pX, pY, pSize, oWidth, oHeight, oAlign)
 	-- SET --
 
     frame.setPoint = function(x, y)
-        frame:SetPoint("BOTTOMRIGHT", x, y)
+        -- x and y are in the parent's units, SetPoint takes the frame's own (the main bar is scaled).
+        local scale = frame:GetScale()
+        frame:SetPoint("BOTTOMRIGHT", (x or 0) / scale, (y or 0) / scale)
         frame.x = x
         frame.y = y
 		if(MultiBot.RequestClickBlockerUpdate) then MultiBot.RequestClickBlockerUpdate(frame) end
