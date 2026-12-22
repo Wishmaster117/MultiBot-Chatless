@@ -374,7 +374,16 @@ local function createItemButton(parent, itemus)
     button.itemName = nil
     button.link = nil
 
+    button:SetScript("OnMouseDown", function(self)
+        self.pressedItemId = self.itemId
+    end)
+
     button:SetScript("OnClick", function(self)
+        -- The list can refresh between press and release; only the item that was pressed may be generated.
+        local pressedItemId = self.pressedItemId
+        self.pressedItemId = nil
+        if pressedItemId ~= nil and pressedItemId ~= self.itemId then return end
+
         if self.itemId and self.itemId > 0 then
             MultiBot.doDotWithTarget(".additem", self.itemId .. " 1")
         end
