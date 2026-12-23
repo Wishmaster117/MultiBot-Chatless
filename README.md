@@ -83,6 +83,7 @@ The project is currently **bridge-first / mostly chatless** rather than fully ch
 | **Hunter Pet** | Structured Hunter pet control through `HUNTER_PET_CONTROL_V1`, `HUNTER_PET_MANAGE_V1` and `HUNTER_PET_LIFECYCLE_V1`: stance/attack/follow/stay, tame by creature ID or family, rename, permanent abandon, temporary dismiss and Call Pet. |
 | **Loot** | Structured loot profiles and exact persistent always-loot item add/remove. |
 | **Group tools** | Formation, Roll, RTI, Pull Control and Disperse, plus bridge-first `FOLLOW_ORDER_V1`, `STAY_ORDER_V1`, `ATTACK_ORDER_V1`, `FLEE_ORDER_V1`, bounded `GROUP_ACTION_V1` and `RTSC_ORDER_V1`. RTSC selection, saved spots and GO/CANCEL now use the Bridge while AEDM movement remains the native WoW/Playerbots spell path. |
+| **Key bindings** | A "MultiBot" section in the game's Key Bindings menu, with no default keys, for follow/stay, flee, attack, RTI, group and passive commands and show/hide (not in combat). Keys run the bar's own buttons where they exist, so the bar follows. |
 | **Raidus raid planner** | Persistent 8×5 Working Layout, Saved Layouts, Score/Level/Class sorting, drag/drop, Auto balance, structured Apply and human-safe outside-layout bot removal through `BOT_GROUP_REMOVE_V1`. |
 | **Character information** | Bot skills, reputations, currencies/emblems, spellbook browsing/cast with authoritative ignored-spell management, stats and PvP stats. |
 | **Outfits** | Outfit listing and actions through the Bridge. |

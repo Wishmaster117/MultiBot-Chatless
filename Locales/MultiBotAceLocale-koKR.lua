@@ -1560,6 +1560,26 @@ local koKRValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] 초기화할 봇을 찾을 수 없습니다.",
   ["reset.feedback.failed.generic"] = "[MultiBot] 초기화를 완료할 수 없습니다.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "팔로우",
+  ["binding.stay"] = "머물기",
+  ["binding.toggle_follow_stay"] = "팔로우/머물기 전환",
+  ["binding.flee"] = "탈출",
+  ["binding.attack_all"] = "내 타겟 공격: 모든 로봇",
+  ["binding.attack_tank"] = "내 타겟 공격: 탱크",
+  ["binding.attack_dps"] = "내 타겟 공격: DPS",
+  ["binding.attack_melee"] = "내 타겟 공격: 근접",
+  ["binding.attack_ranged"] = "내 타겟 공격: 원거리",
+  ["binding.attack_rti"] = "RTI 대상 공격",
+  ["binding.pull_rti"] = "RTI 대상 풀링",
+  ["binding.summon"] = "팀 소환",
+  ["binding.drink"] = "팀 식수",
+  ["binding.release"] = "팀 릴리스",
+  ["binding.revive"] = "팀 부활",
+  ["binding.passive"] = "수동 모드 전환",
+  ["binding.toggle_ui"] = "MultiBot 표시/숨기기",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

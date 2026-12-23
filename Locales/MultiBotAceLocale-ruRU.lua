@@ -1569,6 +1569,26 @@ local ruRUValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] Боты для сброса не найдены.",
   ["reset.feedback.failed.generic"] = "[MultiBot] Не удалось выполнить сброс.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Следовать",
+  ["binding.stay"] = "Стоять",
+  ["binding.toggle_follow_stay"] = "Переключить: Следовать/Стоять",
+  ["binding.flee"] = "Отступление",
+  ["binding.attack_all"] = "Атаковать мою цель: все боты",
+  ["binding.attack_tank"] = "Атаковать мою цель: танки",
+  ["binding.attack_dps"] = "Атаковать мою цель: ДПС",
+  ["binding.attack_melee"] = "Атаковать мою цель: ближний бой",
+  ["binding.attack_ranged"] = "Атаковать мою цель: дальний бой",
+  ["binding.attack_rti"] = "Атаковать RTI-цель",
+  ["binding.pull_rti"] = "Пуллить RTI-цель",
+  ["binding.summon"] = "Групповой призыв",
+  ["binding.drink"] = "Групповое питьё",
+  ["binding.release"] = "Групповое освобождение",
+  ["binding.revive"] = "Групповое воскрешение",
+  ["binding.passive"] = "Пассивный режим: вкл/выкл",
+  ["binding.toggle_ui"] = "Показать/скрыть MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

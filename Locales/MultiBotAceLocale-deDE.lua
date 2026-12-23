@@ -1571,6 +1571,26 @@ local deDEValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] Keine Bots zum Zurücksetzen gefunden.",
   ["reset.feedback.failed.generic"] = "[MultiBot] Zurücksetzen konnte nicht ausgeführt werden.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Follow",
+  ["binding.stay"] = "Stay",
+  ["binding.toggle_follow_stay"] = "Follow/Stay umschalten",
+  ["binding.flee"] = "Flee",
+  ["binding.attack_all"] = "Mein Ziel angreifen: alle Bots",
+  ["binding.attack_tank"] = "Mein Ziel angreifen: Tanks",
+  ["binding.attack_dps"] = "Mein Ziel angreifen: DPS",
+  ["binding.attack_melee"] = "Mein Ziel angreifen: Nahkämpfer",
+  ["binding.attack_ranged"] = "Mein Ziel angreifen: Fernkämpfer",
+  ["binding.attack_rti"] = "RTI-Ziel angreifen",
+  ["binding.pull_rti"] = "RTI-Ziel pullen",
+  ["binding.summon"] = "Group-Summon",
+  ["binding.drink"] = "Group-Drink",
+  ["binding.release"] = "Group-Release",
+  ["binding.revive"] = "Group-Revive",
+  ["binding.passive"] = "Passiv-Modus umschalten",
+  ["binding.toggle_ui"] = "MultiBot ein-/ausblenden",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 
