@@ -38,7 +38,7 @@ local CORE_EVENTS = {
   "CHAT_MSG_RAID",
 }
 
-local INIT_EVENTS = { "ADDON_LOADED" }
+local INIT_EVENTS = { "ADDON_LOADED", "PLAYER_REGEN_ENABLED" }
 local LIFECYCLE_BRIDGE_NAME = "MultiBotLifecycleBridge"
 
 local function normalizeTextToken(value)
@@ -521,7 +521,9 @@ function MultiBot.GetMainUIVisibleConfig()
     return visible
   end
 
-  return getLegacyMainUIVisible(false) or MAIN_UI_VISIBLE_DEFAULT
+  local legacyVisible = getLegacyMainUIVisible(false)
+  if legacyVisible == nil then return MAIN_UI_VISIBLE_DEFAULT end
+  return legacyVisible
 end
 
 function MultiBot.SetMainUIVisibleConfig(value)
@@ -1013,22 +1015,54 @@ function MultiBot.ClearShamanTotemChoice(name, elementKey)
   end
 end
 
+local pendingMainVisibility
+local pendingMainRestore = false
+
 function MultiBot.ToggleMainUIVisibility(desiredState)
   local targetState = desiredState
   if targetState == nil then
-    targetState = not MultiBot.state
+    local current = pendingMainVisibility
+    if current == nil then current = MultiBot.state end
+    targetState = not current
   else
     targetState = not not targetState
   end
 
+  -- MultiBar contains secure RTSC buttons. Defer frame updates until combat ends.
+  if _G.InCombatLockdown() then
+    if desiredState ~= nil then pendingMainRestore = true end
+    pendingMainVisibility = targetState
+    if not pendingMainRestore and targetState == MultiBot.state then
+      -- Auto-hide can hide the bar without changing the saved visibility.
+      local bar = MultiBot.frames and MultiBot.frames.MultiBar
+      if bar and (not not bar:IsShown()) == targetState then
+        pendingMainVisibility = nil
+      end
+    end
+    return targetState
+  end
+
+  pendingMainVisibility = nil
+  pendingMainRestore = false
   applyMainVisibility(MultiBot.frames, targetState)
 
   MultiBot.state = targetState
+  if MultiBot.MainBarVisibilityApplied then MultiBot.MainBarVisibilityApplied() end
   MultiBot.SetMainUIVisibleConfig(targetState and true or false)
   return targetState
 end
 
+function MultiBot.FlushPendingMainVisibility()
+  if pendingMainVisibility ~= nil then
+    MultiBot.ToggleMainUIVisibility(pendingMainVisibility)
+  end
+end
+
 function MultiBot.DispatchEvent(eventName, ...)
+  -- Logout and /reload can precede PLAYER_REGEN_ENABLED. Save only the preference.
+  if eventName == "PLAYER_LOGOUT" and pendingMainVisibility ~= nil then
+    MultiBot.SetMainUIVisibleConfig(pendingMainVisibility)
+  end
   callMethodIfFunction(MultiBot, "HandleMultiBotEvent", false, eventName, ...)
 end
 
@@ -1131,7 +1165,6 @@ end
 -- GM core --
 MultiBot.GM = MultiBot.GM or false
 
-function MultiBot.ApplyGMVisibility() end
 
 function MultiBot.SetGM(isGM)
   isGM = not not isGM
@@ -1143,14 +1176,32 @@ end
 -- end GM core --
 
 -- UI helper: promote a frame to the foreground without breaking tooltips
+local pendingStrata = {}
+local raiseHooked = setmetatable({}, { __mode = "k" })
+
 function MultiBot.PromoteFrame(f, strata)
   if not f or not f.SetFrameStrata then return end
   -- Add a default fallback kept at "DIALOG" to avoid regressions and it's safer
   local level = strata or (MultiBot.GetGlobalStrataLevel and MultiBot.GetGlobalStrataLevel()) or STRATA_LEVEL_DEFAULT
+  if _G.InCombatLockdown() then
+    pendingStrata[f] = level
+    return
+  end
+  pendingStrata[f] = nil
   f:SetFrameStrata(level)
   if f.SetToplevel then f:SetToplevel(true) end
-  if f.HookScript then
-    f:HookScript("OnShow", function(self) if self.Raise then self:Raise() end end)
+  if f.HookScript and not raiseHooked[f] then
+    f:HookScript("OnShow", function(self)
+      if self.Raise and not _G.InCombatLockdown() then self:Raise() end
+    end)
+    raiseHooked[f] = true
+  end
+end
+
+function MultiBot.FlushPendingStrata()
+  if _G.InCombatLockdown() then return end
+  for frame, level in pairs(pendingStrata) do
+    MultiBot.PromoteFrame(frame, level)
   end
 end
 
@@ -1172,64 +1223,39 @@ MultiBot.GM_THRESHOLD = 3
 -- DEBUG (set to true temporarily if you want to see what gets parsed)
 MultiBot.DEBUG_GM = false
 
--- Multi-language patterns that capture the level number.
--- We anchor to "account level" but allow anything between it and the number (e.g. "is: ").
+-- Only explicit account-level responses can change the local GM display.
 MultiBot._acctlvl_patterns = {
-  -- EN (covers "Your account level is: 3")
-  "[Aa]ccount%W*[Ll]evel.-(%d+)",
-  -- FR
-  "[Nn]iveau%W*de%W*compte.-(%d+)",
-  -- ES
-  "[Nn]ivel%W*de%W*cuenta.-(%d+)",
-  -- DE (Accountstufe/Kontostufe)
-  "[Aa]ccount%W*[Ss]tufe.-(%d+)",
-  "[Kk]onto%W*[Ss]tufe.-(%d+)",
-  -- RU
-  "Уровень%W*аккаунта.-(%d+)",
-  -- ZH
-  "账号%W*等级.-(%d+)",
-  "帳號%W*等級.-(%d+)",
-  -- KO
-  "계정%W*등급.-(%d+)",
+  "^[Yy]our%s+account%s+level%s+is",
+  "^[Aa]ccount%s+[Ll]evel%s+is",
+  "^[Aa]ccount%s+[Ll]evel",
+  "^[Vv]otre%s+niveau%s+de%s+compte%s+est",
+  "^[Ll]e%s+niveau%s+de%s+votre%s+compte%s+est",
+  "^[Nn]iveau%s+de%s+compte",
+  "^[Ss]u%s+nivel%s+de%s+cuenta%s+es",
+  "^[Nn]ivel%s+de%s+cuenta",
+  "^[Ee]uer%s+Accountlevel%s+ist",
+  "^[Aa]ccount%s*[Ss]tufe",
+  "^[Kk]onto%s*[Ss]tufe",
+  "^Уровень%s+аккаунта",
+  "^你账号的等级为",
+  "^账号%s*等级",
+  "^帳號%s*等級",
+  "^계정%s*등급",
 }
 
--- Fallbacks:
---  1) number after ':' near the end ("...: 3")
---  2) last number in a short line (avoid collisions)
-local function _acctlvl_fallbacks(msg)
-  local n = tonumber(string.match(msg, "[:：]%s*(%d+)%s*$"))
-  if n then return n end
-  if #msg <= 60 then
-    local last = nil
-    for d in string.gmatch(msg, "(%d+)") do last = d end
-    if last then return tonumber(last) end
+function MultiBot.ParseAccountLevel(msg)
+  if type(msg) ~= "string" then return nil end
+  msg = msg:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("：", ":"):gsub("^%s+", "")
+  for _, prefix in ipairs(MultiBot._acctlvl_patterns) do
+    local level = msg:match(prefix .. "%s*:%s*(%d+)%s*%.?%s*$")
+    if level then return tonumber(level) end
   end
   return nil
 end
 
-function MultiBot.ParseAccountLevel(msg)
-  if type(msg) ~= "string" then return nil end
-
-  -- Explicit fast-path for the common EN string:
-  local capEN = msg:match("[Yy]our%W*[Aa]ccount%W*[Ll]evel%W*is%W*:%s*(%d+)")
-  if capEN then return tonumber(capEN) end
-
-  -- Try known patterns
-  for _, pat in ipairs(MultiBot._acctlvl_patterns) do
-    local cap = msg:match(pat)
-    if cap then
-      local n = tonumber(cap)
-      if n then return n end
-    end
-  end
-
-  -- Fallbacks
-  return _acctlvl_fallbacks(msg)
-end
-
 function MultiBot.GM_DetectFromSystem(msg)
   local lvl = MultiBot.ParseAccountLevel(msg)
-  MultiBot.LastAccountLevel = lvl
+  if lvl ~= nil then MultiBot.LastAccountLevel = lvl end
 
   if MultiBot.DEBUG_GM and DEFAULT_CHAT_FRAME then
     DEFAULT_CHAT_FRAME:AddMessage(
@@ -1242,7 +1268,7 @@ function MultiBot.GM_DetectFromSystem(msg)
   end
 
   if lvl ~= nil then
-    MultiBot.SetGM(lvl >= (MultiBot.GM_THRESHOLD or 2))
+    MultiBot.SetGM(lvl >= MultiBot.GM_THRESHOLD)
     if MultiBot.DEBUG_GM and DEFAULT_CHAT_FRAME then
       DEFAULT_CHAT_FRAME:AddMessage(("[GMDetect] GM=%s"):format(tostring(MultiBot.GM)))
     end

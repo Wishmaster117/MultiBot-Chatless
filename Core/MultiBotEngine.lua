@@ -1992,6 +1992,29 @@ end
 
 -- MULTIBOT:BUTTON --
 
+local pendingButtonResets = {}
+local resetEvents = CreateFrame("Frame")
+
+local function resetButtonGeometry(button)
+	button:SetPoint("BOTTOMRIGHT", button.x, button.y)
+	button:SetSize(button.size, button.size)
+	button.border:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
+	button.border:SetSize(button.size + 4, button.size + 4)
+end
+
+resetEvents:SetScript("OnEvent", function(self)
+	if _G.InCombatLockdown() then return end
+	self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+	for button in pairs(pendingButtonResets) do
+		pendingButtonResets[button] = nil
+		resetButtonGeometry(button)
+	end
+end)
+
+local function buttonGeometryLocked(button)
+	return _G.InCombatLockdown() and (not button.IsProtected or button:IsProtected())
+end
+
 MultiBot.newButton = function(pParent, pX, pY, pSize, pTexture, pTip, oTemplate)
 	local button = CreateFrame("Button", nil, pParent, MultiBot.IF(oTemplate ~= nil, oTemplate, "ActionButtonTemplate"))
 	if(pParent and pParent.GetFrameLevel and button.SetFrameLevel) then
@@ -2147,23 +2170,30 @@ MultiBot.newButton = function(pParent, pX, pY, pSize, pTexture, pTip, oTemplate)
 		end
 	end)
 
+	local pressed = false
 	button:SetScript("OnLeave", function()
-		button:SetPoint("BOTTOMRIGHT", button.x, button.y)
-		button:SetSize(button.size, button.size)
-
-		button.border:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
-		button.border:SetSize(button.size + 4, button.size + 4)
+		if not buttonGeometryLocked(button) then
+			resetButtonGeometry(button)
+		elseif pressed then
+			-- A click just before combat may have left the button inset.
+			pendingButtonResets[button] = true
+			resetEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+		end
+		pressed = false
 
 		if(type(button.tip) == "string") then GameTooltip:Hide() end
 		if(type(button.tip) == "table") then button.tip:Hide() end
 	end)
 
 	button:SetScript("PostClick", function(pSelf, pEvent)
-		button:SetPoint("BOTTOMRIGHT", button.x - 1, button.y + 1)
-		button:SetSize(button.size - 2, button.size - 2)
-
-		button.border:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
-		button.border:SetSize(button.size + 2, button.size + 2)
+		if not buttonGeometryLocked(button) then
+			pendingButtonResets[button] = nil
+			pressed = true
+			button:SetPoint("BOTTOMRIGHT", button.x - 1, button.y + 1)
+			button:SetSize(button.size - 2, button.size - 2)
+			button.border:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -2)
+			button.border:SetSize(button.size + 2, button.size + 2)
+		end
 
 		if(type(button.tip) == "string") then GameTooltip:Hide() end
 		if(type(button.tip) == "table") then button.tip:Hide() end
@@ -2574,6 +2604,10 @@ function MultiBot.BindShiftRightSwapButtons(host, contextKey, entries)
 		local originalDoRight = button.doRight
 		button.doRight = function(btn)
 			if(IsShiftKeyDown()) then
+				if _G.InCombatLockdown() then
+					if state.selected then clearSelectionState() end
+					return
+				end
 				if(state.selected == nil) then
 					state.selected = entryRec
 					state.hovered = nil
@@ -2609,6 +2643,7 @@ function MultiBot.BindShiftRightSwapButtons(host, contextKey, entries)
 
 		button._mbSwapWrapped = true
 		button:HookScript("OnEnter", function()
+			if _G.InCombatLockdown() then return end
 			if(state.selected and state.selected ~= entryRec) then
 				state.hovered = entryRec
 				applySelectionVisuals()
