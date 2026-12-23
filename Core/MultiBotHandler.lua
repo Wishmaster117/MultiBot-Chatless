@@ -867,6 +867,9 @@ local function saveBoundFramePoints()
 		local frame = binding.getFrame and binding.getFrame()
 		if not pendingPoints[binding.saveKey] and frame and canReadPoint(frame) then
 			local tX, tY = MultiBot.toPoint(frame)
+			if binding.saveKey == "MultiBarPoint" and MultiBot.MainBarLogoutY then
+				tY = MultiBot.MainBarLogoutY(tY)
+			end
 			setSavedLayoutValue(binding.saveKey, tX .. ", " .. tY)
 		end
 	end
@@ -1492,6 +1495,8 @@ function MultiBot.HandleMultiBotEvent(event, ...)
 	end
 	if event == "PLAYER_REGEN_ENABLED" then
 		if _G.InCombatLockdown() then return end
+		-- Saved points already include the RTSC row at the saved scale.
+		if MultiBot.FlushPendingMainBarScale then MultiBot.FlushPendingMainBarScale() end
 		flushPendingBarRestore()
 		if mastersPending then MultiBot.ApplyGMVisibility() end
 		if MultiBot.FlushPendingLeftLayout then MultiBot.FlushPendingLeftLayout() end
@@ -1538,6 +1543,7 @@ function MultiBot.HandleMultiBotEvent(event, ...)
     if(event == "ADDON_LOADED" and arg1 == "MultiBot") then
 	        -- Core startup helpers are now routed via lifecycle (OnInitialize/OnEnable).
 	        -- [EXISTANT] restauration des positions / états
+		if MultiBot.ApplyMainBarScale then MultiBot.ApplyMainBarScale() end
 		restoreBoundFramePoints()
 
 	        -- Restore MultiBot bar visibility from saved state (default visible).

@@ -313,4 +313,7 @@ function Store.NormalizeMainBarSettings(mainBar, defaults)
   if type(mainBar.autoHideDelay) ~= "number" or mainBar.autoHideDelay <= 0 then
     mainBar.autoHideDelay = defaults.autoHideDelay
   end
+  if type(mainBar.scale) ~= "number" or mainBar.scale <= 0 then
+    mainBar.scale = defaults.scale
+  end
 end

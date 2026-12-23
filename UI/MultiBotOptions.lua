@@ -26,6 +26,10 @@ local function mainBarAutoHideDelayLabel(value)
   return string.format("%d %s", round(value, 1), MultiBot.L("options.seconds_suffix"))
 end
 
+local function mainBarScaleLabel(value)
+  return string.format("%d%%", round(value, 1))
+end
+
 local function getAceGUI()
   if type(LibStub) ~= "table" then return nil end
   return LibStub("AceGUI-3.0", true)
@@ -168,6 +172,7 @@ local function buildLegacyOptionsContent(panel)
   local disableAutoCollapse = MultiBot.GetDisableAutoCollapse and MultiBot.GetDisableAutoCollapse() or false
   local mainBarAutoHideEnabled = MultiBot.GetMainBarAutoHideEnabled and MultiBot.GetMainBarAutoHideEnabled() or false
   local mainBarAutoHideDelay = MultiBot.GetMainBarAutoHideDelay and MultiBot.GetMainBarAutoHideDelay() or 60
+  local mainBarScale = MultiBot.GetMainBarScale and MultiBot.GetMainBarScale() or 100
   local lootMasterUIEnabled = MultiBot.GetLootMasterUIEnabled and MultiBot.GetLootMasterUIEnabled() or true
 
   local strataDropDown = CreateFrame("Frame", "MultiBotStrataDropDown", scrollChild, "UIDropDownMenuTemplate")
@@ -283,19 +288,45 @@ local function buildLegacyOptionsContent(panel)
 
   updateMainBarAutoHideDelaySliderState()
 
+  local mainBarScaleSlider = CreateFrame("Slider", PANEL_NAME .. "_mainbar_scale_slider", scrollChild, "OptionsSliderTemplate")
+  mainBarScaleSlider:SetPoint("TOPLEFT", mainBarAutoHideDelaySlider, "BOTTOMLEFT", 0, -36)
+  mainBarScaleSlider:SetWidth(300)
+  mainBarScaleSlider:SetMinMaxValues(50, 150)
+  mainBarScaleSlider:SetValueStep(5)
+  mainBarScaleSlider:SetValue(mainBarScale)
+  mainBarScaleSlider.tooltipText = optL("options.layout.mainbar_scale_desc")
+
+  _G[mainBarScaleSlider:GetName() .. "Text"]:SetText(optL("options.layout.mainbar_scale"))
+  _G[mainBarScaleSlider:GetName() .. "Low"]:SetText(mainBarScaleLabel(50))
+  _G[mainBarScaleSlider:GetName() .. "High"]:SetText(mainBarScaleLabel(150))
+
+  local scaleValueLabel = scrollChild:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+  scaleValueLabel:SetPoint("TOP", mainBarScaleSlider, "BOTTOM", 0, 0)
+  scaleValueLabel:SetText(mainBarScaleLabel(mainBarScale))
+
+  mainBarScaleSlider:SetScript("OnValueChanged", function(self, value)
+    value = round(value, 5)
+    self:SetValue(value)
+    scaleValueLabel:SetText(mainBarScaleLabel(value))
+    if MultiBot.SetMainBarScale then
+      MultiBot.SetMainBarScale(value)
+    end
+  end)
+
   panel.chkMinimapHide = chkMinimapHide
   panel.chkMainBarMoveLocked = chkMainBarMoveLocked
   panel.chkDisableAutoCollapse = chkDisableAutoCollapse
   panel.chkLootMasterUI = chkLootMasterUI
   panel.chkMainBarAutoHide = chkMainBarAutoHide
   panel.mainBarAutoHideDelaySlider = mainBarAutoHideDelaySlider
+  panel.mainBarScaleSlider = mainBarScaleSlider
 
   local selectedOwnerKey = nil
   local refreshOwnerDropdown
 
   local exportBtn = CreateFrame("Button", nil, scrollChild, "UIPanelButtonTemplate")
   exportBtn:SetSize(110, 22)
-  exportBtn:SetPoint("TOPLEFT", mainBarAutoHideDelaySlider, "BOTTOMLEFT", -8, -24)
+  exportBtn:SetPoint("TOPLEFT", mainBarScaleSlider, "BOTTOMLEFT", -8, -24)
   exportBtn:SetText(optL("options.layout.export"))
   exportBtn:SetScript("OnClick", function()
     if MultiBot.SaveMainBarLayoutForCurrentPlayer then
@@ -619,6 +650,7 @@ function MultiBot.BuildOptionsPanel()
       local disableAutoCollapse = MultiBot.GetDisableAutoCollapse and MultiBot.GetDisableAutoCollapse() or false
       local mainBarAutoHideEnabled = MultiBot.GetMainBarAutoHideEnabled and MultiBot.GetMainBarAutoHideEnabled() or false
       local mainBarAutoHideDelay = MultiBot.GetMainBarAutoHideDelay and MultiBot.GetMainBarAutoHideDelay() or 60
+      local mainBarScale = MultiBot.GetMainBarScale and MultiBot.GetMainBarScale() or 100
       local lootMasterUIEnabled = MultiBot.GetLootMasterUIEnabled and MultiBot.GetLootMasterUIEnabled() or true
 
       local chkMainBarMoveLocked = AceGUI:Create("CheckBox")
@@ -713,6 +745,27 @@ function MultiBot.BuildOptionsPanel()
       refreshAutoHideDelaySliderState(mainBarAutoHideEnabled and true or false)
       scroll:AddChild(autoHideDelaySlider)
       panel.autoHideDelaySlider = autoHideDelaySlider
+
+      local mainBarScaleSlider = AceGUI:Create("Slider")
+      mainBarScaleSlider:SetLabel(formatSliderLabel(optL("options.layout.mainbar_scale"), mainBarScaleLabel(mainBarScale)))
+      mainBarScaleSlider:SetSliderValues(50, 150, 5)
+      mainBarScaleSlider:SetValue(mainBarScale)
+      mainBarScaleSlider:SetFullWidth(true)
+      mainBarScaleSlider:SetCallback("OnValueChanged", function(widget, _, value)
+        value = round(value, 5)
+        widget:SetValue(value)
+        widget:SetLabel(formatSliderLabel(optL("options.layout.mainbar_scale"), mainBarScaleLabel(value)))
+        if MultiBot.SetMainBarScale then
+          MultiBot.SetMainBarScale(value)
+        end
+      end)
+      scroll:AddChild(mainBarScaleSlider)
+      panel.mainBarScaleSlider = mainBarScaleSlider
+
+      local mainBarScaleDesc = AceGUI:Create("Label")
+      mainBarScaleDesc:SetFullWidth(true)
+      mainBarScaleDesc:SetText(optL("options.layout.mainbar_scale_desc"))
+      scroll:AddChild(mainBarScaleDesc)
 
       local ownerTitle = AceGUI:Create("Label")
       ownerTitle:SetFullWidth(true)
