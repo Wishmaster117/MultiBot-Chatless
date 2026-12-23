@@ -1,11 +1,37 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # .coderabbit.yaml for MultiBot-Chatless
 language: "en-US"
 
 reviews:
   profile: "chill"
-  high_level_summary: true
+  high_level_summary: false
   auto_title_placeholder: "@coderabbitai summary"
-  
+
+  # Keep review status visible, including skipped and rate-limited reviews.
+  review_status: true
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  in_progress_fortune: false
+  poem: false
+  enable_prompt_for_ai_agents: false
+
+  # Review once when ready. Request follow-ups with @coderabbitai review.
+  auto_review:
+    enabled: true
+    auto_incremental_review: false
+    drafts: false
+    base_branches:
+      - "^main$"
+    ignore_title_keywords:
+      - "WIP"
+      - "DO NOT MERGE"
+      - "skip-review"
+
   path_filters:
     - "!Libs/**"
     - "!Textures/**"
