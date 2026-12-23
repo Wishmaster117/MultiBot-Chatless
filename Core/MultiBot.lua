@@ -1033,7 +1033,11 @@ function MultiBot.ToggleMainUIVisibility(desiredState)
     if desiredState ~= nil then pendingMainRestore = true end
     pendingMainVisibility = targetState
     if not pendingMainRestore and targetState == MultiBot.state then
-      pendingMainVisibility = nil
+      -- Auto-hide can hide the bar without changing the saved visibility.
+      local bar = MultiBot.frames and MultiBot.frames.MultiBar
+      if bar and (not not bar:IsShown()) == targetState then
+        pendingMainVisibility = nil
+      end
     end
     return targetState
   end
