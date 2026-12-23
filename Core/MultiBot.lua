@@ -1028,7 +1028,7 @@ function MultiBot.ToggleMainUIVisibility(desiredState)
     targetState = not not targetState
   end
 
-  -- MultiBar contains secure RTSC buttons. Defer the whole operation, including persistence.
+  -- MultiBar contains secure RTSC buttons. Defer frame updates until combat ends.
   if _G.InCombatLockdown() then
     if desiredState ~= nil then pendingMainRestore = true end
     pendingMainVisibility = targetState
@@ -1059,6 +1059,10 @@ function MultiBot.FlushPendingMainVisibility()
 end
 
 function MultiBot.DispatchEvent(eventName, ...)
+  -- Logout and /reload can precede PLAYER_REGEN_ENABLED. Save only the preference.
+  if eventName == "PLAYER_LOGOUT" and pendingMainVisibility ~= nil then
+    MultiBot.SetMainUIVisibleConfig(pendingMainVisibility)
+  end
   callMethodIfFunction(MultiBot, "HandleMultiBotEvent", false, eventName, ...)
 end
 
