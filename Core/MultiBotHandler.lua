@@ -506,7 +506,7 @@ local function encodePayloadValue(value)
 end
 
 local function decodePayloadValue(value)
-	if type(value) ~= "string" or value == "" or (string.len(value) % 2) ~= 0 then
+	if type(value) ~= "string" or not value:match("^%x+$") or #value % 2 ~= 0 then
 		return nil
 	end
 
@@ -524,6 +524,25 @@ end
 
 local function shouldExportLayoutKey(key)
 	return type(key) == "string" and (key == "MultiBarPoint" or string.find(key, "^ButtonLayout:") ~= nil)
+end
+
+-- During a combat reload the visible frame can still be at its startup position.
+local pendingPoints = {}
+
+local function exportMultiBarPoint()
+	local pending = pendingPoints.MultiBarPoint
+	if pending then return pending.x .. ", " .. pending.y end
+
+	local bar = MultiBot.frames and MultiBot.frames.MultiBar
+	if not bar then return nil end
+	-- Use the same screen-relative rounding as drag and logout, including clamping.
+	local x, y = bar.x, bar.y
+	if bar.GetRight and bar.GetBottom and bar:GetRight() and bar:GetBottom() then
+		x, y = MultiBot.toPoint(bar)
+	end
+	if type(x) == "number" and type(y) == "number" then
+		return math.floor(x + 0.5) .. ", " .. math.floor(y + 0.5)
+	end
 end
 
 local function collectLayoutExportEntries()
@@ -551,6 +570,7 @@ local function collectLayoutExportEntries()
 		end
 	end
 
+	entries.MultiBarPoint = exportMultiBarPoint() or entries.MultiBarPoint
 	if entries["MultiBarPoint"] == nil then
 		local pointValue = getSavedLayoutValue("MultiBarPoint")
 		if type(pointValue) == "string" and pointValue ~= "" then
@@ -625,6 +645,7 @@ function MultiBot.GetSavedMainBarLayoutPayload(ownerKey)
 end
 
 function MultiBot.ImportSavedMainBarLayout(ownerKey)
+	if _G.InCombatLockdown() then return false, "IN_COMBAT" end
 	local payload = MultiBot.GetSavedMainBarLayoutPayload(ownerKey)
 	if not payload then
 		return false, "layout_introuvable"
@@ -649,6 +670,7 @@ local function isMainBarLayoutKey(key)
 end
 
 function MultiBot.ResetMainBarLayoutState()
+	if _G.InCombatLockdown() then return false, "IN_COMBAT" end
 	local removed = 0
 	local profileStore = getLayoutProfileStore()
 	if profileStore then
@@ -687,71 +709,113 @@ function MultiBot.ResetMainBarLayoutState()
 	return true, removed
 end
 
-local function applyImportedLayoutEntry(key, value)
+-- Validate the whole MBLAYOUT1 payload before touching settings or frames.
+local function parseLayoutPoint(raw)
+	local x, y = raw:match("^%s*(-?%d+)%s*,%s*(-?%d+)%s*$")
+	x, y = tonumber(x), tonumber(y)
+	-- The button serializer uses signed integer coordinates.
+	if not x or not y or math.abs(x) > 2147483647 or math.abs(y) > 2147483647 then return end
+	return x, y
+end
+
+local function prepareLayoutEntry(key, value)
 	if key == "mainBarMoveLocked" then
-		if MultiBot.SetMainBarMoveLocked then
-			MultiBot.SetMainBarMoveLocked(value == "1")
-		end
-		return true
+		if value ~= "0" and value ~= "1" then return end
+		if not MultiBot.GetMainBarMoveLocked or not MultiBot.SetMainBarMoveLocked then return end
+		return { key = key, locked = value == "1" }
 	end
-
-	if not shouldExportLayoutKey(key) then
-		return false
-	end
-
-	setSavedLayoutValue(key, value)
 	if key == "MultiBarPoint" then
-		local multibar = MultiBot.frames and MultiBot.frames["MultiBar"]
-		if multibar and multibar.setPoint and MultiBot.doSplit then
-			local split = MultiBot.doSplit(value, ", ")
-			multibar.setPoint(tonumber(split[1]), tonumber(split[2]))
-		end
-		if MultiBot.RefreshMainBarAutoHideState then
-			MultiBot.RefreshMainBarAutoHideState()
-		end
-		return true
+		local bar = MultiBot.frames and MultiBot.frames.MultiBar
+		local x, y = parseLayoutPoint(value)
+		if not x or not bar or not bar.setPoint then return end
+		return { key = key, bar = bar, x = x, y = y, value = string.format("%d, %d", x, y) }
 	end
 
-	local context = string.match(key, "^ButtonLayout:(.+)$")
-	if context and MultiBot.ApplySavedButtonLayout then
-		MultiBot.ApplySavedButtonLayout(context)
+	local context = key:match("^ButtonLayout:(.+)$")
+	local state = context and MultiBot._mbShiftSwapGlobal and MultiBot._mbShiftSwapGlobal[context]
+	if not state or not state.byName or not MultiBot.ApplySavedButtonLayout then return end
+	local names, parts = {}, {}
+	for token in (value .. ";"):gmatch("([^;]*);") do
+		local name, point = token:match("^([^:]+):(.+)$")
+		if not name or not state.byName[name] or names[name] then return end
+		local x, y = parseLayoutPoint(point)
+		if not x then return end
+		names[name] = true
+		parts[#parts + 1] = string.format("%s:%d,%d", name, x, y)
+	end
+	return { key = key, context = context, state = state, value = table.concat(parts, ";") }
+end
+
+local function applyLayoutPlan(plan, undo)
+	local function rememberPoint(frame)
+		if not frame or not frame.setPoint then return end
+		local x, y = frame.x, frame.y
+		undo[#undo + 1] = function() frame.setPoint(x, y) end
+	end
+	for _, entry in ipairs(plan) do
+		local key = entry.key
+		if entry.locked ~= nil then
+			local old = MultiBot.GetMainBarMoveLocked()
+			undo[#undo + 1] = function()
+				MultiBot.SetMainBarMoveLocked(old)
+				return MultiBot.GetMainBarMoveLocked() == old
+			end
+			if MultiBot.SetMainBarMoveLocked(entry.locked) ~= entry.locked then return false end
+		else
+			local old = getSavedLayoutValue(key)
+			undo[#undo + 1] = function()
+				setSavedLayoutValue(key, old)
+				return getSavedLayoutValue(key) == old
+			end
+			setSavedLayoutValue(key, entry.value)
+			if getSavedLayoutValue(key) ~= entry.value then return false end
+			if entry.bar then
+				rememberPoint(entry.bar)
+				entry.bar.setPoint(entry.x, entry.y)
+				if MultiBot.RefreshMainBarAutoHideState then MultiBot.RefreshMainBarAutoHideState() end
+			else
+				local state = entry.state
+				local parsed = state.parsed
+				undo[#undo + 1] = function() state.parsed = parsed end
+				for _, item in ipairs(state.entries) do
+					rememberPoint(item.button)
+					rememberPoint(item.frame)
+				end
+				if not MultiBot.ApplySavedButtonLayout(entry.context) then return false end
+			end
+		end
 	end
 	return true
 end
 
 function MultiBot.ImportMainBarLayoutPayload(payload)
-	if type(payload) ~= "string" or payload == "" then
-		return false, "payload_vide"
+	if _G.InCombatLockdown() then return false, "IN_COMBAT" end
+	if type(payload) ~= "string" or payload == "" then return false, "payload_vide" end
+	local version, body = payload:match("^([^|]+)|(.+)$")
+	if payload == LAYOUT_EXPORT_VERSION then return false, "aucune_donnee_importee" end
+	if version ~= LAYOUT_EXPORT_VERSION then return false, "version_invalide" end
+
+	local plan, seen = {}, {}
+	for token in (body .. "|"):gmatch("([^|]*)|") do
+		local left, right = token:match("^([^=]+)=([^=]+)$")
+		local key = left == "mainBarMoveLocked" and left or decodePayloadValue(left)
+		local value = decodePayloadValue(right)
+		if not key or not value or seen[key] then return false, "entree_invalide" end
+		local entry = prepareLayoutEntry(key, value)
+		if not entry then return false, "entree_invalide" end
+		seen[key] = true
+		plan[#plan + 1] = entry
 	end
 
-	local tokens = {}
-	for token in string.gmatch(payload, "([^|]+)") do
-		tokens[#tokens + 1] = token
+	local undo = {}
+	local ok, applied = pcall(applyLayoutPlan, plan, undo)
+	if ok and applied then return true, #plan end
+	local restored = true
+	for i = #undo, 1, -1 do
+		local success, result = pcall(undo[i])
+		if not success or result == false then restored = false end
 	end
-	if tokens[1] ~= LAYOUT_EXPORT_VERSION then
-		return false, "version_invalide"
-	end
-
-	local imported = 0
-	for index = 2, #tokens do
-		local token = tokens[index]
-		local left, right = string.match(token, "^([^=]+)=(.+)$")
-		if left and right then
-			local key = left
-			if key ~= "mainBarMoveLocked" then
-				key = decodePayloadValue(left)
-			end
-			local value = decodePayloadValue(right)
-			if key and value and applyImportedLayoutEntry(key, value) then
-				imported = imported + 1
-			end
-		end
-	end
-
-	if imported == 0 then
-		return false, "aucune_donnee_importee"
-	end
-	return true, imported
+	return false, restored and "application_echouee" or "restauration_incomplete"
 end
 
 -- HANDLER --
@@ -781,6 +845,9 @@ local function getPortalButton(color)
 	return portal and portal.buttons and portal.buttons[color]
 end
 
+-- Preserve the saved coordinates and RTSC state across another reload in combat.
+local pendingRTSC
+
 local function saveBoundFramePoints()
 	local function canReadPoint(frame)
 		if not frame then
@@ -798,8 +865,11 @@ local function saveBoundFramePoints()
 
 	for _, binding in ipairs(POINT_FRAME_BINDINGS) do
 		local frame = binding.getFrame and binding.getFrame()
-		if frame and canReadPoint(frame) then
+		if not pendingPoints[binding.saveKey] and frame and canReadPoint(frame) then
 			local tX, tY = MultiBot.toPoint(frame)
+			if binding.saveKey == "MultiBarPoint" and MultiBot.MainBarLogoutY then
+				tY = MultiBot.MainBarLogoutY(tY)
+			end
 			setSavedLayoutValue(binding.saveKey, tX .. ", " .. tY)
 		end
 	end
@@ -814,7 +884,12 @@ local function restoreBoundFramePoints()
 			pointX = tonumber(pointX)
 			pointY = tonumber(pointY)
 			if pointX and pointY then
-				frame.setPoint(pointX, pointY)
+				if _G.InCombatLockdown() and (binding.saveKey == "MultiBarPoint"
+						or not frame.IsProtected or frame:IsProtected()) then
+					pendingPoints[binding.saveKey] = { x = pointX, y = pointY }
+				else
+					frame.setPoint(pointX, pointY)
+				end
 			end
 		end
 	end
@@ -931,22 +1006,65 @@ local function restoreBinaryLeftToggle(saveKey, getButton)
 	end
 end
 
-local function restoreEnableOnlyLeftToggle(saveKey, getButton, onEnabled)
-	if getSavedMainBarValue(saveKey) ~= "true" then return end
+-- A preference controls presentation only. The account response can arrive
+-- before or after ADDON_LOADED. Reconcile only the latest state after combat.
+local mastersWanted
+local mastersPending = false
 
-	local button = getButton()
-	if not button then return end
+function MultiBot.ApplyGMVisibility()
+    if mastersWanted == nil then return end
+    mastersPending = true
+    if _G.InCombatLockdown() then return end
+    local bar = MultiBot.frames and MultiBot.frames["MultiBar"]
+    local button = getMainBarButton("Masters")
+    local icon = bar and bar.buttons and bar.buttons["Masters"]
+    local panel = bar and bar.frames and bar.frames["Masters"]
+    if not button or not icon or not panel or not bar.frames["Right"] then return end
+    local enabled = mastersWanted and MultiBot.GM == true
+    mastersPending = false
+    if enabled == (not not button.state) then return end
+    if enabled then button.setEnable() else button.setDisable() end
+    MultiBot.doRepos("Right", enabled and 38 or -38)
+    panel:Hide()
+    if enabled then icon:Show() else icon:Hide() end
+end
 
-	if onEnabled then
-		onEnabled(button)
+function MultiBot.SetMastersPreference(enabled)
+    mastersWanted = not not enabled
+    MultiBot.ApplyGMVisibility()
+end
+
+local function restoreRTSC(sendOrder)
+	local bar = MultiBot.frames and MultiBot.frames["MultiBar"]
+	local panel = bar and bar.frames and bar.frames["RTSC"]
+	local button = getMainBarButton("RTSC")
+	if not panel or not button then return end
+
+	-- The saved point already includes the RTSC offset. Do not simulate a click.
+	button.setEnable()
+	panel:Show()
+	if sendOrder then MultiBot.ActionToGroup("rtsc") end
+end
+
+local function flushPendingBarRestore()
+	if _G.InCombatLockdown() then return end
+	local bar = MultiBot.frames and MultiBot.frames["MultiBar"]
+	if bar and bar._mbRTSCInitPending then
+		MultiBot.InitializeRTSCUI(bar)
 	end
-
-	if button.setDisable then
-		button.setDisable()
+	for _, binding in ipairs(POINT_FRAME_BINDINGS) do
+		local point = pendingPoints[binding.saveKey]
+		if point then
+			local frame = binding.getFrame()
+			if frame and frame.setPoint then
+				frame.setPoint(point.x, point.y)
+				pendingPoints[binding.saveKey] = nil
+			end
+		end
 	end
-
-	if button.doLeft then
-		button.doLeft(button)
+	if pendingRTSC then
+		pendingRTSC = nil
+		restoreRTSC(false)
 	end
 end
 
@@ -964,33 +1082,21 @@ local function restoreMainBarSavedStates()
 		return getMainBarButton("Reward")
 	end)
 
-	restoreEnableOnlyLeftToggle("Masters", function()
-		return getMainBarButton("Masters")
-	end, function()
-		MultiBot.GM = true
-	end)
-	restoreEnableOnlyLeftToggle("Creator", function()
-		return getMainBarButton("Creator")
-	end)
-	restoreEnableOnlyLeftToggle("Beast", function()
-		return getMainBarButton("Beast")
-	end)
-	restoreEnableOnlyLeftToggle("Disperse", function()
-		return getMainBarButton("Disperse")
-	end)
-	restoreEnableOnlyLeftToggle("Loot", function()
-		return getMainBarButton("Loot")
-	end)
-	restoreEnableOnlyLeftToggle("Expand", function()
-		return getMainBarButton("Expand")
-	end)
-	restoreEnableOnlyLeftToggle("RTSC", function()
-		return getMainBarButton("RTSC")
-	end, function()
-		if MultiBot.frames and MultiBot.frames["MultiBar"] then
-			MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y - 34)
+	MultiBot.SetMastersPreference(getSavedMainBarValue("Masters") == "true")
+	-- Restore the visual flags once. RefreshLeftLayout reads these states directly.
+	for _, name in ipairs({ "Creator", "Beast", "Disperse", "Loot", "Expand" }) do
+		if getSavedMainBarValue(name) == "true" then
+			local button = getMainBarButton(name)
+			if button and button.setEnable then button.setEnable() end
 		end
-	end)
+	end
+	if getSavedMainBarValue("RTSC") == "true" then
+		if _G.InCombatLockdown() then
+			pendingRTSC = true
+		else
+			restoreRTSC(true)
+		end
+	end
 
 	if MultiBot.RefreshLeftLayout then
 		MultiBot.RefreshLeftLayout()
@@ -1387,6 +1493,18 @@ function MultiBot.HandleMultiBotEvent(event, ...)
 	if type(event) == "string" then
 		perfCount("events." .. string.lower(event))
 	end
+	if event == "PLAYER_REGEN_ENABLED" then
+		if _G.InCombatLockdown() then return end
+		-- Saved points already include the RTSC row at the saved scale.
+		if MultiBot.FlushPendingMainBarScale then MultiBot.FlushPendingMainBarScale() end
+		flushPendingBarRestore()
+		if mastersPending then MultiBot.ApplyGMVisibility() end
+		if MultiBot.FlushPendingLeftLayout then MultiBot.FlushPendingLeftLayout() end
+		MultiBot.FlushPendingStrata()
+		MultiBot.FlushPendingMainVisibility()
+		if MultiBot.ResumeMainBarAfterCombat then MultiBot.ResumeMainBarAfterCombat() end
+		return
+	end
 	if(event == "PLAYER_LOGOUT") then
 		saveBoundFramePoints()
 		savePortalMemory()
@@ -1405,13 +1523,17 @@ function MultiBot.HandleMultiBotEvent(event, ...)
 		setSavedMainBarValue("NecroNet", MultiBot.IF(MultiBot.necronet.state, "true", "false"))
 		setSavedMainBarValue("Reward", MultiBot.IF(MultiBot.reward.state, "true", "false"))
 
-		setSavedMainBarValue("Masters", mainButtonState("Masters"))
+		if mastersWanted ~= nil then
+			setSavedMainBarValue("Masters", mastersWanted and "true" or "false")
+		end
 		setSavedMainBarValue("Creator", mainButtonState("Creator"))
 		setSavedMainBarValue("Beast", mainButtonState("Beast"))
 		setSavedMainBarValue("Disperse", mainButtonState("Disperse"))
 		setSavedMainBarValue("Loot", mainButtonState("Loot"))
 		setSavedMainBarValue("Expand", mainButtonState("Expand"))
-		setSavedMainBarValue("RTSC", mainButtonState("RTSC"))
+		if not pendingRTSC then
+			setSavedMainBarValue("RTSC", mainButtonState("RTSC"))
+		end
 
 		return
 	end
@@ -1421,6 +1543,7 @@ function MultiBot.HandleMultiBotEvent(event, ...)
     if(event == "ADDON_LOADED" and arg1 == "MultiBot") then
 	        -- Core startup helpers are now routed via lifecycle (OnInitialize/OnEnable).
 	        -- [EXISTANT] restauration des positions / états
+		if MultiBot.ApplyMainBarScale then MultiBot.ApplyMainBarScale() end
 		restoreBoundFramePoints()
 
 	        -- Restore MultiBot bar visibility from saved state (default visible).
@@ -2139,8 +2262,7 @@ local CLASS_TEST_SAMPLES = {
 
 local function FakeGMCommand(msg)
   local n = parseIntegerArg(msg, 0)
-  MultiBot.GM_DetectFromSystem(("Account level: %d"):format(n))
-  printToChat(("GM now: %s (lvl=%d, threshold=%d)"):format(tostring(MultiBot.GM), n, MultiBot.GM_THRESHOLD))
+  printToChat(("GM simulation only: %s (lvl=%d, threshold=%d)"):format(tostring(n >= MultiBot.GM_THRESHOLD), n, MultiBot.GM_THRESHOLD))
 end
 
 local function ClassCommand(msg)

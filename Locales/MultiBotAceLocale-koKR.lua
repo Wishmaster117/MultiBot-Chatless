@@ -645,6 +645,8 @@ local koKRValues = {
   ["options.layout.mainbar_autohide"] = "메인 바 자동 숨기기 활성화",
   ["options.layout.mainbar_autohide_desc"] = "선택 시: 비활성 상태 후 메인 바가 숨겨지며, 핫스팟에 마우스를 올리면 다시 표시됩니다.",
   ["options.layout.mainbar_autohide_delay"] = "메인 바 자동 숨기기 지연 시간",
+  ["options.layout.mainbar_scale"] = "메인 바 크기",
+  ["options.layout.mainbar_scale_desc"] = "메인 바 전체의 크기를 조절합니다. 전투 중에 변경한 값은 전투가 끝난 후 적용됩니다.",
   ["options.layout.owner_import"] = "가져올 플레이어 레이아웃",
   ["options.layout.export"] = "레이아웃 내보내기",
   ["options.layout.import"] = "레이아웃 가져오기",
@@ -903,6 +905,9 @@ local koKRValues = {
   ["tips.itemus.slot.S27"] = "Quiver 슬롯|cffffffff\n화살통 슬롯에 있는 아이템을 표시합니다.|r\n\n|cffff0000필터를 설정하려면 왼쪽 클릭|r\n|cff999999(명령 실행: 시스템)|r",
   ["tips.itemus.slot.S28"] = "유물 슬롯|cffffffff\n유물 슬롯에 있는 아이템을 표시합니다.|r\n\n|cffff0000필터를 설정하려면 왼쪽 클릭|r\n|cff999999(명령 실행: 시스템)|r",
   ["tips.itemus.type"] = "필터 유형|cffffffff\n이 필터를 사용하면 플레이어 캐릭터 아이템과 비플레이어 캐릭터 아이템을 전환할 수 있습니다.\n이 필터는 레벨, 품질 및 슬롯 필터 위에 적용할 수 있습니다.|r\n\n|cffff0000 NPC 아이템을 활성화 또는 비활성화하려면 왼쪽 클릭하세요|r\n|cff999999(명령 실행: 시스템)|r",
+  ["tips.itemus.search.all"] = "모든 아이템|cffffffff\n레벨, 품질, 슬롯에 관계없이 모든 아이템을 검색합니다.\n유형 필터는 계속 적용됩니다.|r\n\n|cffff0000모드를 설정하려면 왼쪽 클릭|r\n|cff999999(명령 실행: 시스템)|r",
+  ["tips.itemus.search.filters"] = "선택한 필터|cffffffff\n선택한 레벨, 품질, 슬롯에 맞는 아이템만 검색합니다.\n유형 필터는 계속 적용됩니다.|r\n\n|cffff0000모드를 설정하려면 왼쪽 클릭|r\n|cff999999(명령 실행: 시스템)|r",
+  ["info.itemus.search.empty"] = "검색과 일치하는 아이템이 없습니다. 아이템 이름은 영어로 검색됩니다.",
   ["tips.deathknight.presence.master"] = "상태 제어|cffffffff\n이 컨트롤을 사용하면 기본 상태를 선택, 활성화 또는 비활성화할 수 있습니다.|r\n\n|cffff0000옵션을 표시하거나 숨기려면 왼쪽 클릭|r\n|cff999999(명령 실행: 시스템)|r\n\n|cffff0000기본 상태를 활성화하거나 비활성화하려면 마우스 오른쪽 버튼을 클릭하세요.|r\n|cff999999(명령 실행: 로봇)|r",
   ["tips.deathknight.presence.unholy"] = "악의 국가|cffffffff\n그것은 악한 상태를 가능하게 합니다.|r\n\n|cffff0000악한 상태를 활성화하려면 왼쪽 클릭|r\n|cff999999(명령 실행: 로봇)|r",
   ["tips.deathknight.presence.frost"] = "서리 상태|cffffffff\n서리 상태를 활성화합니다.|r\n\n|cffff0000왼쪽 클릭해서 서리 상태 활성화|r\n|cff999999(명령 실행: 로봇)|r",
@@ -1555,6 +1560,26 @@ local koKRValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] 초기화할 봇을 찾을 수 없습니다.",
   ["reset.feedback.failed.generic"] = "[MultiBot] 초기화를 완료할 수 없습니다.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "팔로우",
+  ["binding.stay"] = "머물기",
+  ["binding.toggle_follow_stay"] = "팔로우/머물기 전환",
+  ["binding.flee"] = "탈출",
+  ["binding.attack_all"] = "내 타겟 공격: 모든 로봇",
+  ["binding.attack_tank"] = "내 타겟 공격: 탱크",
+  ["binding.attack_dps"] = "내 타겟 공격: DPS",
+  ["binding.attack_melee"] = "내 타겟 공격: 근접",
+  ["binding.attack_ranged"] = "내 타겟 공격: 원거리",
+  ["binding.attack_rti"] = "RTI 대상 공격",
+  ["binding.pull_rti"] = "RTI 대상 풀링",
+  ["binding.summon"] = "팀 소환",
+  ["binding.drink"] = "팀 식수",
+  ["binding.release"] = "팀 릴리스",
+  ["binding.revive"] = "팀 부활",
+  ["binding.passive"] = "수동 모드 전환",
+  ["binding.toggle_ui"] = "MultiBot 표시/숨기기",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

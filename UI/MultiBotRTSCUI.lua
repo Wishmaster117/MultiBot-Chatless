@@ -56,36 +56,61 @@ local function createSelectorButton(selectorFrame, definition)
     return button
 end
 
-local function createStoragePair(selectorFrame, index)
-    local macroName = "MACRO" .. index
-    local rtscName = "RTSC" .. index
-    local x = -304 + 30 * index
+-- Only visual swaps can wait for combat to end. Never replay a bot order.
+local pendingSwaps = {}
+local swapEvents = CreateFrame("Frame")
+swapEvents:SetScript("OnEvent", function(self)
+    if _G.InCombatLockdown() then return end
+    self:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    for apply in pairs(pendingSwaps) do
+        pendingSwaps[apply] = nil
+        apply()
+    end
+end)
 
-    selectorFrame
-        .addButton(macroName, x, 0, RTSC_STORAGE_ICON, MultiBot.L("tips.rtsc.macro"), "SecureActionButtonTemplate")
+local function createStoragePair(selectorFrame, index)
+    local x = -304 + 30 * index
+    local macro = selectorFrame
+        .addButton("MACRO" .. index, x, 0, RTSC_STORAGE_ICON, MultiBot.L("tips.rtsc.macro"), "SecureActionButtonTemplate")
         .addMacro("type1", "/cast aedm")
         .setDisable()
-        .doLeft = function(button)
-            MultiBot.ActionToGroup("rtsc save " .. index)
-            button.parent.buttons[rtscName].doShow()
-            button.doHide()
-        end
-
-    local rtscButton = selectorFrame
-        .addButton(rtscName, x, 0, RTSC_STORAGE_ICON, MultiBot.L("tips.rtsc.spot"), "SecureActionButtonTemplate")
+    local spot = selectorFrame
+        .addButton("RTSC" .. index, x, 0, RTSC_STORAGE_ICON, MultiBot.L("tips.rtsc.spot"), "SecureActionButtonTemplate")
         .doHide()
 
-    rtscButton.doRight = function(button)
-        MultiBot.ActionToGroup("rtsc unsave " .. index)
-        button.parent.buttons[macroName].doShow()
-        button.doHide()
+    local busy = false
+    local function changeSlot(action, hide, show)
+        if busy then return end
+        busy = true
+        local function apply()
+            hide.doHide()
+            show.doShow()
+            busy = false
+        end
+        local sent = MultiBot.ActionToGroup(action .. index, function(result)
+            if result.status ~= "ok" then
+                busy = false
+            elseif _G.InCombatLockdown() then
+                pendingSwaps[apply] = true
+                swapEvents:RegisterEvent("PLAYER_REGEN_ENABLED")
+            else
+                apply()
+            end
+        end)
+        if not sent then busy = false end
     end
 
-    rtscButton.doLeft = function(button)
-        button.parent.doExecute(button, "rtsc go " .. index)
+    macro.doLeft = function()
+        changeSlot("rtsc save ", macro, spot)
+    end
+    spot.doRight = function()
+        changeSlot("rtsc unsave ", spot, macro)
+    end
+    spot.doLeft = function(button)
+        if not busy then button.parent.doExecute(button, "rtsc go " .. index) end
     end
 
-    return rtscButton
+    return spot
 end
 
 local function bindSelectorLogic(selectorFrame)
@@ -179,6 +204,7 @@ local function createBrowseButton(selectorFrame)
     end
 
     browseButton.doLeft = function(button)
+        if _G.InCombatLockdown() then return end
         local frame = button.parent
 
         if button.state then
@@ -209,6 +235,11 @@ function MultiBot.InitializeRTSCUI(tMultiBar)
         return nil
     end
 
+    if _G.InCombatLockdown() then
+        tMultiBar._mbRTSCInitPending = true
+        return nil
+    end
+    tMultiBar._mbRTSCInitPending = nil
     local rtscFrame = tMultiBar.addFrame(RTSC_FRAME_NAME, RTSC_FRAME_X, RTSC_FRAME_Y, 32).doHide()
 
     local rootButton = rtscFrame

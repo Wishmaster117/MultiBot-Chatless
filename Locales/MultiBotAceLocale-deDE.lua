@@ -649,6 +649,8 @@ local deDEValues = {
   ["options.layout.mainbar_autohide"] = "Automatisches Ausblenden der Hauptleiste aktivieren",
   ["options.layout.mainbar_autohide_desc"] = "Aktiviert: Blendet die Hauptleiste nach Inaktivität aus und zeigt sie wieder an, wenn der Mauszeiger über den Hotspot bewegt wird.",
   ["options.layout.mainbar_autohide_delay"] = "Verzögerung für automatisches Ausblenden der Hauptleiste",
+  ["options.layout.mainbar_scale"] = "Größe der Hauptleiste",
+  ["options.layout.mainbar_scale_desc"] = "Skaliert die gesamte Hauptleiste. Eine im Kampf vorgenommene Änderung wird nach dem Kampf übernommen.",
   ["options.layout.owner_import"] = "Spieler-Layout zum Importieren",
   ["options.layout.export"] = "Layout exportieren",
   ["options.layout.import"] = "Layout importieren",
@@ -907,6 +909,9 @@ local deDEValues = {
   ["tips.itemus.slot.S27"] = "Quiver-Slot|cffffffff\nZeigt alle Items die man als Köcher ausrüsten kann an.|r\n\n|cffff0000Linksklicken um diesen Filter zu aktivieren|r\n|cff999999(Ausführreihenfolge: System)|r",
   ["tips.itemus.slot.S28"] = "Relic-Slot|cffffffff\nZeigt alle Items die man als Relikt ausrüsten kann an.|r\n\n|cffff0000Linksklicken um diesen Filter zu aktivieren|r\n|cff999999(Ausführreihenfolge: System)|r",
   ["tips.itemus.type"] = "Type-Filter|cffffffff\nMit diesem Filter kann man zwischen Player-Character und Non-Player-Character Items wechseln.\nDieser Filter ist additiv zum Level-, Qualitäts- und Slot-Filter.|r\n\n|cffff0000Linksklicken zwischen PC- und NPC-Ausrüstung umzuschalten|r\n|cff999999(Ausführreihenfolge: System)|r",
+  ["tips.itemus.search.all"] = "Alle Items|cffffffff\nDurchsucht alle Items, egal welches Level, welche Seltenheit oder welchen Slot sie haben.\nDer Type-Filter gilt weiterhin.|r\n\n|cffff0000Linksklicken um diesen Modus zu aktivieren|r\n|cff999999(Ausführreihenfolge: System)|r",
+  ["tips.itemus.search.filters"] = "Gewählte Filter|cffffffff\nDurchsucht nur die Items, die zu Level, Seltenheit und Slot der gewählten Filter passen.\nDer Type-Filter gilt weiterhin.|r\n\n|cffff0000Linksklicken um diesen Modus zu aktivieren|r\n|cff999999(Ausführreihenfolge: System)|r",
+  ["info.itemus.search.empty"] = "Keine Items passen zu deiner Suche. Gesucht wird nach den englischen Item-Namen.",
   ["tips.deathknight.presence.master"] = "Präsenz-Control|cffffffff\nDiese Steuereinheit erlaubt es die Präsenz auszuwählen, zu aktivieren oder deaktivieren.|r\n\n|cffff0000Linksklicken um die Optionen ein- oder auszublenden|r\n|cff999999(Ausführreihenfolge: System)|r\n\n|cffff0000Rechtsklicken um die Präsenz ein- oder auszuschalten.|r\n|cff999999(Ausführreihenfolge: Bot)|r",
   ["tips.deathknight.presence.unholy"] = "Unheilige-Präsenz|cffffffff\nDiese Option aktiviert die Unheilige-Präsenz.|r\n\n|cffff0000Linksklicken um die Unheilige-Präsenz zu aktivieren|r\n|cff999999(Ausführreihenfolge: Bot)|r",
   ["tips.deathknight.presence.frost"] = "Eisige-Präsenz|cffffffff\nDiese Option aktiviert die Eisige-Präsenz.|r\n\n|cffff0000Linksklicken um die Eisige-Präsenz zu aktivieren|r\n|cff999999(Ausführreihenfolge: Bot)|r",
@@ -1566,6 +1571,26 @@ local deDEValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] Keine Bots zum Zurücksetzen gefunden.",
   ["reset.feedback.failed.generic"] = "[MultiBot] Zurücksetzen konnte nicht ausgeführt werden.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Follow",
+  ["binding.stay"] = "Stay",
+  ["binding.toggle_follow_stay"] = "Follow/Stay umschalten",
+  ["binding.flee"] = "Flee",
+  ["binding.attack_all"] = "Mein Ziel angreifen: alle Bots",
+  ["binding.attack_tank"] = "Mein Ziel angreifen: Tanks",
+  ["binding.attack_dps"] = "Mein Ziel angreifen: DPS",
+  ["binding.attack_melee"] = "Mein Ziel angreifen: Nahkämpfer",
+  ["binding.attack_ranged"] = "Mein Ziel angreifen: Fernkämpfer",
+  ["binding.attack_rti"] = "RTI-Ziel angreifen",
+  ["binding.pull_rti"] = "RTI-Ziel pullen",
+  ["binding.summon"] = "Group-Summon",
+  ["binding.drink"] = "Group-Drink",
+  ["binding.release"] = "Group-Release",
+  ["binding.revive"] = "Group-Revive",
+  ["binding.passive"] = "Passiv-Modus umschalten",
+  ["binding.toggle_ui"] = "MultiBot ein-/ausblenden",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

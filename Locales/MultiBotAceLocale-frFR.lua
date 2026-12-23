@@ -657,6 +657,8 @@ local frFRValues = {
   ["options.layout.mainbar_autohide"] = "Activer l'auto-masquage de la barre principale",
   ["options.layout.mainbar_autohide_desc"] = "Coché : masque la barre principale après inactivité et la réaffiche au survol de sa zone.",
   ["options.layout.mainbar_autohide_delay"] = "Délai avant auto-masquage de la barre principale",
+  ["options.layout.mainbar_scale"] = "Taille de la barre",
+  ["options.layout.mainbar_scale_desc"] = "Redimensionne toute la barre principale. Une modification faite en combat s'applique à la fin du combat.",
   ["options.layout.owner_import"] = "Layout joueur à importer",
   ["options.layout.export"] = "Exporter le layout",
   ["options.layout.import"] = "Importer le layout",
@@ -915,6 +917,9 @@ local frFRValues = {
   ["tips.itemus.slot.S27"] = "Emplacement de Carquois|cffffffff\nAffiche les objets pour l'emplacement de carquois.|r\n\n|cffff0000Clic gauche pour définir le filtre|r\n|cff999999(Ordre d'exécution : Système)|r",
   ["tips.itemus.slot.S28"] = "Emplacement de Relique|cffffffff\nAffiche les objets pour l'emplacement de relique.|r\n\n|cffff0000Clic gauche pour définir le filtre|r\n|cff999999(Ordre d'exécution : Système)|r",
   ["tips.itemus.type"] = "Filtre de Type|cffffffff\nAvec ce filtre, vous pouvez basculer entre les objets du personnage joueur et les objets des personnages non-joueurs.\nCe filtre est additionnel aux filtres de niveau, de qualité et d'emplacement.|r\n\n|cffff0000Clic gauche pour activer ou désactiver les objets NPC|r\n|cff999999(Ordre d'exécution : Système)|r",
+  ["tips.itemus.search.all"] = "Tous les objets|cffffffff\nRecherche dans tous les objets, quels que soient leur niveau, leur rareté ou leur emplacement.\nLe filtre de Type s'applique toujours.|r\n\n|cffff0000Clic gauche pour activer ce mode|r\n|cff999999(Ordre d'exécution : Système)|r",
+  ["tips.itemus.search.filters"] = "Filtres sélectionnés|cffffffff\nRecherche uniquement parmi les objets du niveau, de la rareté et de l'emplacement choisis.\nLe filtre de Type s'applique toujours.|r\n\n|cffff0000Clic gauche pour activer ce mode|r\n|cff999999(Ordre d'exécution : Système)|r",
+  ["info.itemus.search.empty"] = "Aucun objet ne correspond à votre recherche. La recherche porte sur les noms d'objets en anglais.",
   ["tips.deathknight.presence.master"] = "Contrôle de Spécialisation|cffffffff\nCe contrôle vous permet de sélectionner, d'activer ou de désactiver la Spécialisation par défaut.|r\n\n|cffff0000Clic gauche pour afficher ou masquer les options|r\n|cff999999(Ordre d'exécution : Système)|r\n\n|cffff0000Clic droit pour activer ou désactiver la Spécialisation par défaut.|r\n|cff999999(Ordre d'exécution : Bot)|r",
   ["tips.deathknight.presence.unholy"] = "Spécialisation Impie|cffffffff\nElle active la Spécialisation Impie.|r\n\n|cffff0000Clic gauche pour activer la Spécialisation Impie|r\n|cff999999(Ordre d'exécution : Bot)|r",
   ["tips.deathknight.presence.frost"] = "Spécialisation Givre|cffffffff\nElle active la Spécialisation Givre.|r\n\n|cffff0000Clic gauche pour activer la Spécialisation Givre|r\n|cff999999(Ordre d'exécution : Bot)|r",
@@ -1574,6 +1579,26 @@ local frFRValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] Aucun bot à réinitialiser.",
   ["reset.feedback.failed.generic"] = "[MultiBot] La réinitialisation n'a pas pu être effectuée.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Suivre",
+  ["binding.stay"] = "Rester",
+  ["binding.toggle_follow_stay"] = "Basculer Suivre/Rester",
+  ["binding.flee"] = "Fuir",
+  ["binding.attack_all"] = "Attaquer ma cible : tous les bots",
+  ["binding.attack_tank"] = "Attaquer ma cible : tanks",
+  ["binding.attack_dps"] = "Attaquer ma cible : DPS",
+  ["binding.attack_melee"] = "Attaquer ma cible : mêlée",
+  ["binding.attack_ranged"] = "Attaquer ma cible : distance",
+  ["binding.attack_rti"] = "Attaquer la cible RTI",
+  ["binding.pull_rti"] = "Pull la cible RTI",
+  ["binding.summon"] = "Invocation de Groupe",
+  ["binding.drink"] = "Boire en Groupe",
+  ["binding.release"] = "Libération de Groupe",
+  ["binding.revive"] = "Ressuscitation de Groupe",
+  ["binding.passive"] = "Basculer le mode passif",
+  ["binding.toggle_ui"] = "Afficher/masquer MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

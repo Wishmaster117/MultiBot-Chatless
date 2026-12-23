@@ -646,6 +646,8 @@ local ruRUValues = {
   ["options.layout.mainbar_autohide"] = "Включить авто‑скрытие главной панели",
   ["options.layout.mainbar_autohide_desc"] = "Включено: главная панель будет скрываться после бездействия и появляться при наведении на её область.",
   ["options.layout.mainbar_autohide_delay"] = "Задержка авто‑скрытия главной панели",
+  ["options.layout.mainbar_scale"] = "Размер панели",
+  ["options.layout.mainbar_scale_desc"] = "Масштабирует всю главную панель. Изменение, сделанное в бою, применяется после боя.",
   ["options.layout.owner_import"] = "Макет игрока для импорта",
   ["options.layout.export"] = "Экспорт макета",
   ["options.layout.import"] = "Импорт макета",
@@ -904,6 +906,9 @@ local ruRUValues = {
   ["tips.itemus.slot.S27"] = "Колчан|cffffffff\nПоказывает колчаны и сумки для боеприпасов.|r\n\n|cffff0000Левый клик - установить фильтр|r\n|cff999999(Порядок выполнения: Система)|r",
   ["tips.itemus.slot.S28"] = "Реликвия|cffffffff\nПоказывает реликвии.|r\n\n|cffff0000Левый клик - установить фильтр|r\n|cff999999(Порядок выполнения: Система)|r",
   ["tips.itemus.type"] = "Фильтр по типу|cffffffff\nПозволяет переключаться между предметами игроков и NPC.\nКомбинируется с фильтрами по уровню, качеству и слотам.|r\n\n|cffff0000Левый клик - вкл/выкл предметы NPC|r\n|cff999999(Порядок выполнения: Система)|r",
+  ["tips.itemus.search.all"] = "Все предметы|cffffffff\nИщет среди всех предметов независимо от уровня, качества и слота.\nФильтр по типу по-прежнему действует.|r\n\n|cffff0000Левый клик - выбрать режим|r\n|cff999999(Порядок выполнения: Система)|r",
+  ["tips.itemus.search.filters"] = "Выбранные фильтры|cffffffff\nИщет только среди предметов, подходящих под выбранные уровень, качество и слот.\nФильтр по типу по-прежнему действует.|r\n\n|cffff0000Левый клик - выбрать режим|r\n|cff999999(Порядок выполнения: Система)|r",
+  ["info.itemus.search.empty"] = "Нет предметов, подходящих под ваш запрос. Поиск идёт по английским названиям предметов.",
   ["tips.deathknight.presence.master"] = "Управление присутствиями|cffffffff\nПозволяет выбрать присутствие по умолчанию.|r\n\n|cffff0000Левый клик - показать/скрыть опции|r\n|cff999999(Порядок выполнения: Система)|r\n\n|cffff0000Правый клик - вкл/выкл присутствие по умолчанию|r\n|cff999999(Порядок выполнения: Бот)|r",
   ["tips.deathknight.presence.unholy"] = "Нечестивое присутствие|cffffffff\nАктивирует нечестивое присутствие.|r\n\n|cffff0000Левый клик - включить нечестивое присутствие|r\n|cff999999(Порядок выполнения: Бот)|r",
   ["tips.deathknight.presence.frost"] = "Ледяное присутствие|cffffffff\nАктивирует ледяное присутствие.|r\n\n|cffff0000Левый клик - включить ледяное присутствие|r\n|cff999999(Порядок выполнения: Бот)|r",
@@ -1564,6 +1569,26 @@ local ruRUValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] Боты для сброса не найдены.",
   ["reset.feedback.failed.generic"] = "[MultiBot] Не удалось выполнить сброс.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Следовать",
+  ["binding.stay"] = "Стоять",
+  ["binding.toggle_follow_stay"] = "Переключить: Следовать/Стоять",
+  ["binding.flee"] = "Отступление",
+  ["binding.attack_all"] = "Атаковать мою цель: все боты",
+  ["binding.attack_tank"] = "Атаковать мою цель: танки",
+  ["binding.attack_dps"] = "Атаковать мою цель: ДПС",
+  ["binding.attack_melee"] = "Атаковать мою цель: ближний бой",
+  ["binding.attack_ranged"] = "Атаковать мою цель: дальний бой",
+  ["binding.attack_rti"] = "Атаковать RTI-цель",
+  ["binding.pull_rti"] = "Пуллить RTI-цель",
+  ["binding.summon"] = "Групповой призыв",
+  ["binding.drink"] = "Групповое питьё",
+  ["binding.release"] = "Групповое освобождение",
+  ["binding.revive"] = "Групповое воскрешение",
+  ["binding.passive"] = "Пассивный режим: вкл/выкл",
+  ["binding.toggle_ui"] = "Показать/скрыть MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

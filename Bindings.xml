@@ -1,0 +1,53 @@
+<Bindings>
+    <Binding name="MULTIBOT_FOLLOW" header="MULTIBOT">
+        MultiBot.RunKeyBinding("FOLLOW")
+    </Binding>
+    <Binding name="MULTIBOT_STAY">
+        MultiBot.RunKeyBinding("STAY")
+    </Binding>
+    <Binding name="MULTIBOT_TOGGLE_FOLLOW_STAY">
+        MultiBot.RunKeyBinding("TOGGLE_FOLLOW_STAY")
+    </Binding>
+    <Binding name="MULTIBOT_FLEE">
+        MultiBot.RunKeyBinding("FLEE")
+    </Binding>
+    <Binding name="MULTIBOT_ATTACK_ALL">
+        MultiBot.RunKeyBinding("ATTACK_ALL")
+    </Binding>
+    <Binding name="MULTIBOT_ATTACK_TANK">
+        MultiBot.RunKeyBinding("ATTACK_TANK")
+    </Binding>
+    <Binding name="MULTIBOT_ATTACK_DPS">
+        MultiBot.RunKeyBinding("ATTACK_DPS")
+    </Binding>
+    <Binding name="MULTIBOT_ATTACK_MELEE">
+        MultiBot.RunKeyBinding("ATTACK_MELEE")
+    </Binding>
+    <Binding name="MULTIBOT_ATTACK_RANGED">
+        MultiBot.RunKeyBinding("ATTACK_RANGED")
+    </Binding>
+    <Binding name="MULTIBOT_ATTACK_RTI">
+        MultiBot.RunKeyBinding("ATTACK_RTI")
+    </Binding>
+    <Binding name="MULTIBOT_PULL_RTI">
+        MultiBot.RunKeyBinding("PULL_RTI")
+    </Binding>
+    <Binding name="MULTIBOT_SUMMON">
+        MultiBot.RunKeyBinding("SUMMON")
+    </Binding>
+    <Binding name="MULTIBOT_DRINK">
+        MultiBot.RunKeyBinding("DRINK")
+    </Binding>
+    <Binding name="MULTIBOT_RELEASE">
+        MultiBot.RunKeyBinding("RELEASE")
+    </Binding>
+    <Binding name="MULTIBOT_REVIVE">
+        MultiBot.RunKeyBinding("REVIVE")
+    </Binding>
+    <Binding name="MULTIBOT_PASSIVE">
+        MultiBot.RunKeyBinding("PASSIVE")
+    </Binding>
+    <Binding name="MULTIBOT_TOGGLE_UI">
+        MultiBot.RunKeyBinding("TOGGLE_UI")
+    </Binding>
+</Bindings>

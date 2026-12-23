@@ -39,6 +39,7 @@ globals = {
 
 read_globals = {
    "CanInspect",
+   "InCombatLockdown",
    math = {
       fields = {
          atan2 = {}

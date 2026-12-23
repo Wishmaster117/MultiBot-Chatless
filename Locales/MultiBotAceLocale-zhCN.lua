@@ -646,6 +646,8 @@ local zhCNValues = {
   ["options.layout.mainbar_autohide"] = "启用主栏自动隐藏",
   ["options.layout.mainbar_autohide_desc"] = "勾选：主栏在无操作后会自动隐藏，鼠标悬停在热点区域时重新显示。",
   ["options.layout.mainbar_autohide_delay"] = "主栏自动隐藏延迟",
+  ["options.layout.mainbar_scale"] = "主栏大小",
+  ["options.layout.mainbar_scale_desc"] = "缩放整个主栏。战斗中所做的更改将在战斗结束后生效。",
   ["options.layout.owner_import"] = "要导入的玩家布局",
   ["options.layout.export"] = "导出布局",
   ["options.layout.import"] = "导入布局",
@@ -904,6 +906,9 @@ local zhCNValues = {
   ["tips.itemus.slot.S27"] = "箭筒槽位 |cffffffff\n显示箭筒槽位的物品。|r\n\n|cffff0000左键单击设置过滤器|r\n|cff999999(执行命令: 系统)|r",
   ["tips.itemus.slot.S28"] = "圣物槽位 |cffffffff\n显示圣物槽位的物品。|r\n\n|cffff0000左键单击设置过滤器|r\n|cff999999(执行命令: 系统)|r",
   ["tips.itemus.type"] = "类型过滤器 |cffffffff\n使用此过滤器可以在玩家角色物品和非玩家角色物品之间切换。\n此过滤器可以叠加在等级、品质和槽位过滤器之上。|r\n\n|cffff0000左键单击启用或禁用NPC物品|r\n|cff999999(执行命令: 系统)|r",
+  ["tips.itemus.search.all"] = "全部物品|cffffffff\n在所有物品中搜索，不受等级、品质和槽位限制。\n类型过滤器仍然生效。|r\n\n|cffff0000左键单击设置模式|r\n|cff999999(执行命令: 系统)|r",
+  ["tips.itemus.search.filters"] = "已选过滤器|cffffffff\n仅在符合所选等级、品质和槽位的物品中搜索。\n类型过滤器仍然生效。|r\n\n|cffff0000左键单击设置模式|r\n|cff999999(执行命令: 系统)|r",
+  ["info.itemus.search.empty"] = "没有符合搜索条件的物品。物品名称按英文搜索。",
   ["tips.deathknight.presence.master"] = "状态控制|cffffffff\n此控制允许您选择、启用或禁用默认状态。|r\n\n|cffff0000左键单击以显示或隐藏选项|r\n|cff999999(执行命令: 系统)|r\n\n|cffff0000右键单击以启用或禁用默认状态。|r\n|cff999999(执行命令: 机器人)|r",
   ["tips.deathknight.presence.unholy"] = "邪恶状态|cffffffff\n它启用了邪恶状态。|r\n\n|cffff0000左键单击以启用邪恶状态|r\n|cff999999(执行命令: 机器人)|r",
   ["tips.deathknight.presence.frost"] = "冰霜状态|cffffffff\n它启用了冰霜状态。|r\n\n|cffff0000左键单击以启用冰霜状态|r\n|cff999999(执行命令: 机器人)|r",
@@ -1564,6 +1569,26 @@ local zhCNValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] 未找到可重置的机器人。",
   ["reset.feedback.failed.generic"] = "[MultiBot] 无法完成重置。",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "跟随",
+  ["binding.stay"] = "停留",
+  ["binding.toggle_follow_stay"] = "切换跟随/停留",
+  ["binding.flee"] = "逃跑",
+  ["binding.attack_all"] = "攻击我的目标：所有机器人",
+  ["binding.attack_tank"] = "攻击我的目标：坦克",
+  ["binding.attack_dps"] = "攻击我的目标：DPS",
+  ["binding.attack_melee"] = "攻击我的目标：近战",
+  ["binding.attack_ranged"] = "攻击我的目标：远程",
+  ["binding.attack_rti"] = "攻击 RTI 目标",
+  ["binding.pull_rti"] = "拉取 RTI 目标",
+  ["binding.summon"] = "团队召唤",
+  ["binding.drink"] = "团队饮水",
+  ["binding.release"] = "团队释放",
+  ["binding.revive"] = "团队复活",
+  ["binding.passive"] = "切换被动模式",
+  ["binding.toggle_ui"] = "显示/隐藏 MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

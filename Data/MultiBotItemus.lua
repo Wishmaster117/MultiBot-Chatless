@@ -43885,6 +43885,8 @@ local ITEMUS_DEFAULT_STATE = {
 	slot = "S00",
 	type = "PC",
 	color = "cff9d9d9d",
+	searchQuery = "",
+	searchMode = "all",
 	now = 1,
 	max = 1,
 }
@@ -43900,6 +43902,8 @@ local function copyItemusStateDefaults()
 		slot = ITEMUS_DEFAULT_STATE.slot,
 		type = ITEMUS_DEFAULT_STATE.type,
 		color = ITEMUS_DEFAULT_STATE.color,
+		searchQuery = ITEMUS_DEFAULT_STATE.searchQuery,
+		searchMode = ITEMUS_DEFAULT_STATE.searchMode,
 		now = ITEMUS_DEFAULT_STATE.now,
 		max = ITEMUS_DEFAULT_STATE.max,
 	}
@@ -43945,15 +43949,67 @@ for _, value in pairs(MultiBot.data.itemus) do
 	table.insert(itemus.index[tLevel][tRare][tSlot][itemType], { value[1], value[5] })
 end
 
+function itemus.normalizeSearchQuery(text)
+	return (tostring(text or ""):lower():gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
+local function getItemusSortedKeys(source)
+	local tKeys = {}
+	for tKey in pairs(source) do table.insert(tKeys, tKey) end
+	table.sort(tKeys)
+	return tKeys
+end
+
+function itemus:getListedItems(level, rare, slot, itemType)
+	local tTable = self.index and self.index[level]
+	if(tTable ~= nil) then tTable = tTable[rare] end
+	if(tTable ~= nil) then tTable = tTable[slot] end
+	if(tTable ~= nil) then tTable = tTable[itemType] end
+	return tTable
+end
+
+-- Plain substring of the name, or the exact id for digits. The hits are the index's own entries, not copies.
+function itemus:getSearchResults(query, filters)
+	local tInFilters = (filters.searchMode == "filters")
+	local tKey = table.concat({ query, filters.type, tInFilters and filters.level or "", tInFilters and filters.rare or "", tInFilters and filters.slot or "" }, "\031")
+	if(self.searchCache ~= nil and self.searchCache.key == tKey) then return self.searchCache.items end
+
+	local tLists = {}
+	if(tInFilters) then
+		tLists[1] = self:getListedItems(filters.level, filters.rare, filters.slot, filters.type)
+	else
+		for _, tLevel in ipairs(getItemusSortedKeys(self.index)) do
+			for _, tRare in ipairs(getItemusSortedKeys(self.index[tLevel])) do
+				for _, tSlot in ipairs(getItemusSortedKeys(self.index[tLevel][tRare])) do
+					tLists[#tLists + 1] = self.index[tLevel][tRare][tSlot][filters.type]
+				end
+			end
+		end
+	end
+
+	local tItemId = tonumber(query:match("^%d+$"))
+	local tItems = {}
+	for _, tList in ipairs(tLists) do
+		for _, tEntry in ipairs(tList) do
+			if(tEntry[1] == tItemId or string.find(string.lower(tEntry[2]), query, 1, true)) then
+				table.insert(tItems, tEntry)
+			end
+		end
+	end
+
+	self.searchCache = { key = tKey, items = tItems }
+	return tItems
+end
+
 function itemus:getFilteredItems(filterState)
 	self:applyStateDefaults()
 
 	local filters = filterState or self
-	local tTable = self.index and self.index[filters.level]
-	if(tTable ~= nil) then tTable = tTable[filters.rare] end
-	if(tTable ~= nil) then tTable = tTable[filters.slot] end
-	if(tTable ~= nil) then tTable = tTable[filters.type] end
-	return tTable
+	local tQuery = self.normalizeSearchQuery(filters.searchQuery)
+	if(tQuery ~= "") then return self:getSearchResults(tQuery, filters) end
+
+	self.searchCache = nil
+	return self:getListedItems(filters.level, filters.rare, filters.slot, filters.type)
 end
 
 function itemus:setFilterState(updates)

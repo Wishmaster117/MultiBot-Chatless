@@ -658,6 +658,8 @@ local enUSValues = {
   ["options.layout.mainbar_autohide"] = "Enable main bar auto-hide",
   ["options.layout.mainbar_autohide_desc"] = "Checked: hide the main bar after inactivity and show it again when hovering its hotspot.",
   ["options.layout.mainbar_autohide_delay"] = "Main bar auto-hide delay",
+  ["options.layout.mainbar_scale"] = "Bar size",
+  ["options.layout.mainbar_scale_desc"] = "Scales the whole main bar. A change made during combat applies when combat ends.",
   ["options.layout.owner_import"] = "Player layout to import",
   ["options.layout.export"] = "Export layout",
   ["options.layout.import"] = "Import layout",
@@ -916,6 +918,9 @@ local enUSValues = {
   ["tips.itemus.slot.S27"] = "Quiver|cffffffff\nShows Quiver Slot items.|r\n\n|cffff0000Left-click to set|r\n|cff999999(Executed by: System)|r",
   ["tips.itemus.slot.S28"] = "Relics|cffffffff\nShows Relics.|r\n\n|cffff0000Left-click to set|r\n|cff999999(Executed by: System)|r",
   ["tips.itemus.type"] = "Type Filter|cffffffff\nSwitches between Player and NPC items.Combines with iLevel, Rarity, and Slot filters.|r\n\n|cffff0000Left-click to toggle NPC item filtering|r\n|cff999999(Executed by: System)|r",
+  ["tips.itemus.search.all"] = "All items|cffffffff\nSearches every item, whatever its level, rarity or slot.\nThe Type filter still applies.|r\n\n|cffff0000Left-click to set|r\n|cff999999(Executed by: System)|r",
+  ["tips.itemus.search.filters"] = "Selected filters|cffffffff\nSearches only the items that match the chosen level, rarity and slot.\nThe Type filter still applies.|r\n\n|cffff0000Left-click to set|r\n|cff999999(Executed by: System)|r",
+  ["info.itemus.search.empty"] = "No items match your search.",
   ["tips.deathknight.presence.master"] = "Specialization Control|cffffffff\nAllows choosing, enabling, or disabling a Death Knight's specialization.|r\n\n|cffff0000Left-click to show or hide Options|r\n|cff999999(Executed by: System)|r\n\n|cffff0000Right-click to toggle the default specialization.|r\n|cff999999(Executed by: Bot)|r",
   ["tips.deathknight.presence.unholy"] = "Unholy|cffffffff\nActivates Unholy Specialization.|r\n\n|cffff0000Left-click to activate|r\n|cff999999(Executed by: Bot)|r",
   ["tips.deathknight.presence.frost"] = "Frost|cffffffff\nActivates Frost Specialization.|r\n\n|cffff0000Left-click to activate|r\n|cff999999(Executed by: Bot)|r",
@@ -1576,6 +1581,26 @@ local enUSValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] No bots found to reset.",
   ["reset.feedback.failed.generic"] = "[MultiBot] The reset could not be completed.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Follow",
+  ["binding.stay"] = "Stay",
+  ["binding.toggle_follow_stay"] = "Toggle Follow/Stay",
+  ["binding.flee"] = "Flee",
+  ["binding.attack_all"] = "Attack my target: all bots",
+  ["binding.attack_tank"] = "Attack my target: tanks",
+  ["binding.attack_dps"] = "Attack my target: DPS",
+  ["binding.attack_melee"] = "Attack my target: melee",
+  ["binding.attack_ranged"] = "Attack my target: ranged",
+  ["binding.attack_rti"] = "Attack RTI target",
+  ["binding.pull_rti"] = "Pull RTI target",
+  ["binding.summon"] = "Group Summon",
+  ["binding.drink"] = "Group Drink",
+  ["binding.release"] = "Group Release",
+  ["binding.revive"] = "Group Revive",
+  ["binding.passive"] = "Toggle Passive Mode",
+  ["binding.toggle_ui"] = "Show/hide MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 

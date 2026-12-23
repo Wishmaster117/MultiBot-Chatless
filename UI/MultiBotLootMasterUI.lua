@@ -13,7 +13,6 @@ if not L then
 end
 
 local LootMasterUI = {}
-local assignedLootKeys = {}
 local recentLootByCandidate = {}
 local lootHistory = {}
 
@@ -125,52 +124,98 @@ local function OpenCandidateInventory(candidate)
     AddSystemMessage(MBLocal("lootmaster.inventory_unavailable", "Inventory frame is not available."))
 end
 
-local function RunLater(delay, callback)
-    if MultiBot and type(MultiBot.TimerAfter) == "function" then
-        MultiBot.TimerAfter(delay, callback)
-        return
-    end
-
-    if C_Timer and type(C_Timer.After) == "function" then
-        C_Timer.After(delay, callback)
-        return
-    end
-
-    callback()
+local eventFrame = CreateFrame("Frame")
+local session, serial, nextQuery = {}, 0, 0
+local function resetLoot()
+    eventFrame:SetScript("OnUpdate", nil)
+    session = { choices = {}, pending = {}, advice = {}, tokens = {}, queue = {} }
 end
+resetLoot()
 
-local pendingLootCloseToken = 0
-
-local function CancelQueuedLootClose()
-    pendingLootCloseToken = pendingLootCloseToken + 1
-end
-
-local function IsNativeLootFrameStillOpen()
-    if _G.LootFrame and _G.LootFrame:IsShown() then
-        return true
-    end
-
-    return GetNumLootItems and (GetNumLootItems() or 0) > 0
-end
-
-local function QueueLootClose()
-    CancelQueuedLootClose()
-    local token = pendingLootCloseToken
-
-    RunLater(0.20, function()
-        if token ~= pendingLootCloseToken then
-            return
+local function tick(self)
+    local now = GetTime()
+    for slot, p in pairs(session.pending) do
+        if now >= p.deadline then
+            session.pending[slot] = nil
+            session.advice[slot] = nil
+            session.refresh = now
         end
-
-        if IsNativeLootFrameStillOpen() then
-            if LootMasterUI.frame and LootMasterUI.frame:IsShown() and QueueRefresh then
-                QueueRefresh(0.05)
+    end
+    for token, a in pairs(session.tokens) do
+        if now >= a.deadline then session.tokens[token] = nil end
+    end
+    if #session.queue > 0 and now >= nextQuery then
+        local a = table.remove(session.queue, 1)
+        if session.advice[a.slot] == a and GetLootSlotLink(a.slot) == a.link and not session.pending[a.slot] then
+            serial = serial + 1
+            local token = math.floor(now * 1000) .. "-" .. serial
+            a.deadline = now + 3
+            session.tokens[token] = a
+            nextQuery = now + 0.30
+            if not MultiBot.Comm.RequestLootAdvice(token, a.slot, a.id) then
+                session.tokens[token] = nil
             end
+        end
+    end
+    if session.refresh and now >= session.refresh and LootMasterUI.menu and LootMasterUI.menu:IsShown() then
+        session.refresh = now + 0.15
+    end
+    if session.refresh and now >= session.refresh then
+        session.refresh = nil
+        local frame = LootMasterUI.frame
+        if frame and frame:IsShown() then LootMasterUI:Refresh() end
+    end
+    if not session.refresh and not next(session.pending) and
+        not next(session.tokens) and #session.queue == 0 then
+        self:SetScript("OnUpdate", nil)
+    end
+end
+
+QueueRefresh = function(delay)
+    session.refresh = math.min(session.refresh or math.huge, GetTime() + (delay or 0.1))
+    eventFrame:SetScript("OnUpdate", tick)
+end
+
+local function getAdvice(slot, profile)
+    local link = profile.link
+    local id = link and link:match("item:(%d+)")
+    if not id or not MultiBot or not MultiBot.Comm or not MultiBot.Comm.RequestLootAdvice then return end
+    local a = session.advice[slot]
+    if not a or a.link ~= link or (a.expires and GetTime() >= a.expires) then
+        a = { slot = slot, id = id, link = link, parts = {}, count = 0 }
+        session.advice[slot] = a
+        if #session.queue < 40 then
+            session.queue[#session.queue + 1] = a
+            eventFrame:SetScript("OnUpdate", tick)
+        end
+    end
+    return a.scores
+end
+
+function LootMasterUI:ReceiveAdvice(opcode, payload)
+    local token, body = (payload or ""):match("^([%d%-]+)~(.+)$")
+    local a = session.tokens[token]
+    if not a or a.deadline <= GetTime() or session.advice[a.slot] ~= a or
+        GetLootSlotLink(a.slot) ~= a.link or session.pending[a.slot] then return end
+    if opcode == "LM_END" then
+        session.tokens[token] = nil
+        if tonumber(body) == a.count then
+            a.scores = a.parts
+            a.expires = GetTime() + 15
+            QueueRefresh(0.08)
+        end
+        return
+    end
+    for entry in body:gmatch("[^~]+") do
+        local name, value = entry:match("^([^:]+):(%-?%d+)$")
+        local score = tonumber(value)
+        if not score or score < -1 or score > 100 or a.parts[name] or a.count >= 40 then
+            session.tokens[token] = nil
             return
         end
-
-        LootMasterUI:Close()
-    end)
+        a.parts[name] = score
+        a.count = a.count + 1
+    end
 end
 
 local function ShortName(name)
@@ -1182,15 +1227,21 @@ local function GetCandidateScoreColor(score)
     return "|cffff4444"
 end
 
+local function priorityText(candidate)
+    if candidate.advice == -1 then return "|cffff6666X|r" end
+    if candidate.advice == 0 then return "|cff999999=|r" end
+    local score = candidate.lootScore
+    if not score then return "?" end
+    return GetCandidateScoreColor(score) .. score .. "%|r"
+end
+
 local function BuildCandidateSelectionText(candidate)
     if not candidate then return MBLocal("lootmaster.select_bot", "Select a bot") end
-    local score = candidate.lootScore or 0
     local prefText = candidate.lootPreference and " |cffffcc00Pref|r" or ""
-    return GetClassColorCode(candidate.classFile) .. candidate.name .. "|r " .. GetCandidateScoreColor(score) .. score .. "%|r" .. prefText
+    return GetClassColorCode(candidate.classFile) .. candidate.name .. "|r " .. priorityText(candidate) .. prefText
 end
 
 local function BuildCandidateDropdownText(candidate)
-    local score = candidate.lootScore or 0
     local prefText = candidate.lootPreference and " |cffffcc00Pref|r" or ""
     local professionText = ""
 
@@ -1205,7 +1256,7 @@ local function BuildCandidateDropdownText(candidate)
         end
     end
 
-    return GetClassColorCode(candidate.classFile) .. candidate.name .. "|r  " .. GetCandidateSpecLabel(candidate) .. "  " .. GetCandidateScoreColor(score) .. score .. "%|r" .. prefText .. professionText
+    return GetClassColorCode(candidate.classFile) .. candidate.name .. "|r  " .. GetCandidateSpecLabel(candidate) .. "  " .. priorityText(candidate) .. prefText .. professionText
 end
 
 local function IsPlayerMasterLooter()
@@ -1614,12 +1665,14 @@ local function GetCandidateScanLimit()
     return 1
 end
 
-local function BuildCandidateList(slot)
+local function BuildCandidateList(slot, unitClasses)
     local candidates = {}
     local seen = {}
     local limit = GetCandidateScanLimit()
-    local unitClasses = BuildUnitClassLookup()
+    unitClasses = unitClasses or BuildUnitClassLookup()
     local itemProfile = BuildLootItemProfile(slot)
+    local gear = itemProfile.equipLoc ~= ""
+    local scores = gear and getAdvice(slot, itemProfile)
 
     for index = 1, limit do
         local name = GetCandidateName(index)
@@ -1638,8 +1691,19 @@ local function BuildCandidateList(slot)
                 classFile = unitClasses[NormalizeUnitName(name)] or classToken,
             }
 
-            ScoreCandidateForItem(candidate, itemProfile)
-            ApplyLootPreferenceScore(candidate, itemProfile)
+            if gear then
+                candidate.lootRole = GetCandidateRole(candidate)
+                candidate.lootPreference = NormalizeName(GetPreferredLootCandidate(itemProfile)) == NormalizeName(name)
+                local score = scores and scores[name]
+                candidate.advice = score
+                candidate.lootScore = score and score > 0 and score or nil
+                candidate.recommend = candidate.lootScore ~= nil
+            else
+                ScoreCandidateForItem(candidate, itemProfile)
+                ApplyLootPreferenceScore(candidate, itemProfile)
+                candidate.recommend = candidate.lootProfessionMatch == true or
+                    (candidate.lootPreference and candidate.lootProfessionMatch ~= false)
+            end
             candidates[#candidates + 1] = candidate
         end
     end
@@ -1660,6 +1724,9 @@ local function BuildCandidateList(slot)
             return classBest[leftClass] > classBest[rightClass]
         end
         if (left.lootScore or 0) == (right.lootScore or 0) then
+            if (not not left.lootPreference) ~= (not not right.lootPreference) then
+                return not not left.lootPreference
+            end
             return tostring(left.name or "") < tostring(right.name or "")
         end
         return (left.lootScore or 0) > (right.lootScore or 0)
@@ -1751,6 +1818,7 @@ local function UpdateLootHistoryFrame(frame)
 end
 
 local function AddLootHistory(itemText, candidateName)
+    if #lootHistory >= 100 then table.remove(lootHistory) end
     table.insert(lootHistory, 1, {
         itemText = itemText or MBLocal("lootmaster.unknown_item", "Unknown item"),
         candidateName = candidateName or MBLocal("lootmaster.unknown_candidate", "unknown"),
@@ -1806,13 +1874,13 @@ local function GetLootSlotHideKey(slot)
     local link = GetLootSlotLink(slot)
 
     if link and link ~= "" then
-        return link
+        return slot .. ":" .. link
     end
 
     local _, itemName, quantity, quality = GetLootSlotInfo(slot)
 
     if itemName and itemName ~= "" then
-        return table.concat({ tostring(itemName), tostring(quantity or 1), tostring(quality or 0) }, "|")
+        return table.concat({ tostring(slot), tostring(itemName), tostring(quantity or 1), tostring(quality or 0) }, "|")
     end
 
     return nil
@@ -1820,12 +1888,6 @@ end
 
 local function PruneAssignedLootKeys()
     local now = GetTime and GetTime() or time() or 0
-
-    for key, expiresAt in pairs(assignedLootKeys) do
-        if (tonumber(expiresAt) or 0) <= now then
-            assignedLootKeys[key] = nil
-        end
-    end
 
     for name, expiresAt in pairs(recentLootByCandidate) do
         if (tonumber(expiresAt) or 0) <= now then
@@ -1841,18 +1903,8 @@ local function MarkCandidateRecentLoot(candidateName)
     end
 end
 
-local function MarkLootSlotAssigned(slot)
-    local key = GetLootSlotHideKey(slot)
-
-    if key then
-        assignedLootKeys[key] = (GetTime and GetTime() or time() or 0) + 3
-    end
-end
-
 local function IsLootSlotAssignedLocally(slot)
-    local key = GetLootSlotHideKey(slot)
-
-    return key and assignedLootKeys[key] ~= nil
+    return session.pending[slot] ~= nil
 end
 
 -- A scroll frame may clip only the drawing, and an unseen Assign button must not hand out loot.
@@ -1933,6 +1985,7 @@ local function CreateBasicFrame()
     frame.refresh:SetPoint("TOPRIGHT", contentParent, "TOPRIGHT", -8, -4)
     frame.refresh:SetText(MBLocal("lootmaster.refresh", "Refresh"))
     frame.refresh:SetScript("OnClick", function()
+        session.queue, session.advice, session.tokens = {}, {}, {}
         LootMasterUI:Refresh()
     end)
 
@@ -2064,8 +2117,8 @@ local function AcquireRow(frame, index)
                 return
             end
 
-            if ownerRow.dropdown and ownerRow.dropdown:IsShown() then
-                ownerRow.dropdown:Hide()
+            if LootMasterUI.menu and LootMasterUI.menu.ownerRow == ownerRow and LootMasterUI.menu:IsShown() then
+                LootMasterUI.menu:Hide()
                 return
             end
 
@@ -2073,8 +2126,9 @@ local function AcquireRow(frame, index)
                 CloseAllDropdowns()
             end
 
-            ownerRow.dropdown = ownerRow.dropdown or CreateFrame("Frame", nil, UIParent)
-            local dropdown = ownerRow.dropdown
+            LootMasterUI.menu = LootMasterUI.menu or CreateFrame("Frame", nil, UIParent)
+            local dropdown = LootMasterUI.menu
+            dropdown.ownerRow = ownerRow
             local columns = math.ceil(#candidates / CANDIDATES_PER_COLUMN)
             local perColumn = math.ceil(#candidates / columns)
             dropdown:SetFrameStrata("TOOLTIP")
@@ -2147,6 +2201,13 @@ local function AcquireRow(frame, index)
                         return
                     end
 
+                    if not selectedRow.key or GetLootSlotHideKey(selectedRow.slot) ~= selectedRow.key or
+                        GetCandidateName(selected.index) ~= selected.name then
+                        dropdown:Hide()
+                        QueueRefresh(0)
+                        return
+                    end
+                    session.choices[selectedRow.key] = selected.name
                     selectedRow.selectedCandidateIndex = selected.index
                     selectedRow.selectedCandidateName = selected.name
                     selectedRow.selectedCandidate = selected
@@ -2217,7 +2278,7 @@ local function AcquireRow(frame, index)
                 return
             end
 
-            AssignLoot(ownerRow.slot, ownerRow.selectedCandidateIndex, ownerRow.selectedCandidateName)
+            AssignLoot(ownerRow.slot, ownerRow.selectedCandidateIndex, ownerRow.selectedCandidateName, ownerRow.key)
         end)
 
         row.assignButton.ownerRow = row
@@ -2229,10 +2290,6 @@ local function AcquireRow(frame, index)
         row.noCandidateText:SetJustifyH("LEFT")
         row.noCandidateText:SetText(MBLocal("lootmaster.no_candidates_for_item", "No candidates for this item."))
         row.noCandidateText:Hide()
-    end
-
-    if row.dropdown then
-        row.dropdown:Hide()
     end
 
     row.candidates = nil
@@ -2268,20 +2325,19 @@ end
 
 local function PrepareRowSelection(row, candidates)
     row.candidates = candidates or {}
-    ApplyCandidateSelection(row, row.candidates[1])
+    local choice = session.choices[row.key]
+    local pick
+    for _, candidate in ipairs(row.candidates) do
+        if (choice and candidate.name == choice) or (not choice and candidate.recommend) then
+            pick = candidate
+            break
+        end
+    end
+    ApplyCandidateSelection(row, pick)
 end
 
 CloseAllDropdowns = function()
-    local frame = LootMasterUI.frame
-    if not frame or not frame.rows then
-        return
-    end
-
-    for _, row in ipairs(frame.rows) do
-        if row.dropdown then
-            row.dropdown:Hide()
-        end
-    end
+    if LootMasterUI.menu then LootMasterUI.menu:Hide() end
 end
 
 local function UpdateRowCandidateControls(row, candidates)
@@ -2300,76 +2356,26 @@ local function UpdateRowCandidateControls(row, candidates)
     end
 end
 
-QueueRefresh = function(delay)
-    local frame = LootMasterUI.frame
-
-    if not frame then
-        return
-    end
-
-    frame.refreshDelay = delay or 0.15
-    frame:SetScript("OnUpdate", function(self, elapsed)
-        self.refreshDelay = (self.refreshDelay or 0) - elapsed
-
-        if self.refreshDelay > 0 then
-            return
-        end
-
-        self:SetScript("OnUpdate", nil)
-
-        if LootMasterUI.frame and LootMasterUI.frame:IsShown() then
-            LootMasterUI:Refresh()
-        end
-    end)
-end
-
-AssignLoot = function(slot, candidateIndex, candidateName)
-    local itemText = SafeItemText(slot)
-
+AssignLoot = function(slot, candidateIndex, candidateName, key)
     if not IsPlayerMasterLooter() then
         AddSystemMessage(MBLocal("lootmaster.error.not_master", "You are not the master looter."))
         return
     end
-
-    if not candidateIndex then
-        AddSystemMessage(MBLocal("lootmaster.error.invalid_candidate", "Invalid loot candidate."))
+    if session.pending[slot] then return end
+    local advice = session.advice[slot]
+    if advice and advice.expires and advice.expires <= GetTime() and not session.choices[key] then
+        QueueRefresh(0)
         return
     end
-
-    MarkLootSlotAssigned(slot)
-    MarkCandidateRecentLoot(candidateName)
-    GiveMasterLoot(slot, candidateIndex)
-    AddLootHistory(itemText, candidateName)
-
-    if LootMasterUI.frame and LootMasterUI.frame:IsShown() then
-        LootMasterUI:Refresh()
+    if not key or key ~= GetLootSlotHideKey(slot) or not IsLootSlotRelevant(slot) or
+        not candidateIndex or not candidateName or GetCandidateName(candidateIndex) ~= candidateName then
+        AddSystemMessage(MBLocal("lootmaster.error.invalid_candidate", "Invalid loot candidate."))
+        QueueRefresh(0)
+        return
     end
-
-    AddSystemMessage(
-        string.format(
-            MBLocal("lootmaster.assigned", "Assigned %s to %s."),
-            itemText,
-            candidateName or MBLocal("lootmaster.unknown_candidate", "unknown")
-        )
-    )
-
-    RunLater(0.2, function()
-        if LootMasterUI.frame and LootMasterUI.frame:IsShown() then
-            QueueRefresh(0.05)
-        end
-    end)
-
-    RunLater(0.7, function()
-        if LootMasterUI.frame and LootMasterUI.frame:IsShown() then
-            QueueRefresh(0.05)
-        end
-    end)
-
-    RunLater(1.4, function()
-        if LootMasterUI.frame and LootMasterUI.frame:IsShown() then
-            LootMasterUI:Refresh()
-        end
-    end)
+    session.pending[slot] = { text = SafeItemText(slot), name = candidateName, deadline = GetTime() + 3 }
+    QueueRefresh(0.05)
+    GiveMasterLoot(slot, candidateIndex)
 end
 
 function LootMasterUI:EnsureFrame()
@@ -2378,6 +2384,10 @@ function LootMasterUI:EnsureFrame()
     end
 
     self.frame = CreateBasicFrame()
+    self.frame:HookScript("OnHide", function()
+        CloseAllDropdowns()
+        resetLoot()
+    end)
 
     return self.frame
 end
@@ -2389,6 +2399,7 @@ function LootMasterUI:Refresh()
     local totalCandidates = 0
 
     PruneAssignedLootKeys()
+    CloseAllDropdowns()
     ClearRows(frame)
     UpdateLootMasterTitle(frame)
 
@@ -2404,11 +2415,12 @@ function LootMasterUI:Refresh()
 
     frame.status:SetText(MBLocal("lootmaster.status.ready", "Select an item recipient."))
 
+    local unitClasses = BuildUnitClassLookup()
     for slot = 1, numSlots do
         if IsLootSlotRelevant(slot) and not IsLootSlotAssignedLocally(slot) then
             local texture, itemName, quantity, quality = GetLootSlotInfo(slot)
             local itemLink = GetLootSlotLink(slot)
-            local candidates = BuildCandidateList(slot)
+            local candidates = BuildCandidateList(slot, unitClasses)
 
             if itemName and itemName ~= "" then
                 local row = AcquireRow(frame, rowIndex)
@@ -2419,6 +2431,7 @@ function LootMasterUI:Refresh()
                 end
 
                 row.slot = slot
+                row.key = GetLootSlotHideKey(slot)
                 row.icon:SetTexture(texture or "Interface\\Icons\\INV_Misc_QuestionMark")
                 SetLootIconTooltip(row.iconButton, itemLink)
                 row.itemButton.text:SetText(itemText)
@@ -2484,6 +2497,7 @@ function LootMasterUI:Open()
 end
 
 function LootMasterUI:Close()
+    resetLoot()
     if CloseAllDropdowns then
         CloseAllDropdowns()
     end
@@ -2567,16 +2581,11 @@ function LootMasterUI:OnLootOpened(autoLoot)
     end
 
     self:Open()
-
-    if MultiBot and MultiBot.Comm and type(MultiBot.Comm.RequestBotDetails) == "function" then
-        MultiBot.Comm.RequestBotDetails()
-        QueueRefresh(0.35)
-    end
 end
 
-local eventFrame = CreateFrame("Frame")
 eventFrame:RegisterEvent("LOOT_OPENED")
 eventFrame:RegisterEvent("LOOT_SLOT_CHANGED")
+eventFrame:RegisterEvent("LOOT_SLOT_CLEARED")
 eventFrame:RegisterEvent("LOOT_CLOSED")
 eventFrame:RegisterEvent("PARTY_LOOT_METHOD_CHANGED")
 
@@ -2589,13 +2598,30 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     end
 
     if event == "LOOT_OPENED" then
-        CancelQueuedLootClose()
-        assignedLootKeys = {}
+        LootMasterUI:Close()
         LootMasterUI:OnLootOpened(...)
         return
     end
 
     if event == "LOOT_SLOT_CHANGED" then
+        local slot = ...
+        if slot and not session.pending[slot] then session.advice[slot] = nil end
+    end
+    if event == "LOOT_SLOT_CLEARED" then
+        local slot = ...
+        local p = session.pending[slot]
+        if p and p.deadline > GetTime() then
+            -- Slot removal confirms consumption, not the identity of the receiver.
+            AddLootHistory(p.text, p.name .. " (?)")
+            MarkCandidateRecentLoot(p.name)
+        end
+        if slot then
+            session.pending[slot] = nil
+            session.advice[slot] = nil
+        end
+    end
+
+    if event == "LOOT_SLOT_CHANGED" or event == "LOOT_SLOT_CLEARED" then
         if LootMasterUI.frame and LootMasterUI.frame:IsShown() then
             QueueRefresh(0.05)
         end
@@ -2610,7 +2636,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     end
 
     if event == "LOOT_CLOSED" then
-        QueueLootClose()
+        LootMasterUI:Close()
     end
 end)
 

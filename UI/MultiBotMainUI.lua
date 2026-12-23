@@ -138,7 +138,14 @@ local function hideLeftControl(leftRoot, name)
     end
 end
 
+local leftLayoutPending = false
+
 local function refreshLeftLayout()
+    if _G.InCombatLockdown() then
+        leftLayoutPending = true
+        return
+    end
+    leftLayoutPending = false
     withLeftRoot(function(leftRoot)
         captureLeftLayoutBase(leftRoot)
 
@@ -231,7 +238,12 @@ end
 
 MultiBot.RefreshLeftLayout = refreshLeftLayout
 
+function MultiBot.FlushPendingLeftLayout()
+    if leftLayoutPending then refreshLeftLayout() end
+end
+
 local function resetDefaultWindowPositions()
+    if _G.InCombatLockdown() then return end
     MultiBot.frames["MultiBar"].setPoint(-363, 144)
     MultiBot.inventory.setPoint(-700, -144)
     MultiBot.spellbook.setPoint(-802, 302)
@@ -246,32 +258,33 @@ local function resetDefaultWindowPositions()
 end
 
 local function toggleMasters(button)
-    if MultiBot.GM == false then
+    if MultiBot.GM ~= true then
         SendChatMessage(MultiBot.L("info.rights"), "SAY")
         return
     end
+    if _G.InCombatLockdown() then return end
+    MultiBot.SetMastersPreference(not button.state)
+end
 
-    if MultiBot.OnOffSwitch(button) then
-        MultiBot.doRepos("Right", 38)
-        MultiBot.frames["MultiBar"].frames["Masters"]:Hide()
-        MultiBot.frames["MultiBar"].buttons["Masters"]:Show()
-        return
-    end
-
-    MultiBot.doRepos("Right", -38)
-    MultiBot.frames["MultiBar"].frames["Masters"]:Hide()
-    MultiBot.frames["MultiBar"].buttons["Masters"]:Hide()
+-- One button row, in UIParent units; with RTSC on the bar sits this far above its resting place.
+function MultiBot.GetMainBarRtscShift()
+    return 34 * MultiBot.frames["MultiBar"]:GetScale()
 end
 
 local function toggleRTSC(button)
+    local bar = MultiBot.frames and MultiBot.frames["MultiBar"]
+    if not bar or not bar.frames or not bar.frames["RTSC"] then return end
+    -- This click also sends a group order. Never queue it for a later group.
+    if _G.InCombatLockdown() then return end
+
     if MultiBot.OnOffSwitch(button) then
-        MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y + 34)
+        MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y + MultiBot.GetMainBarRtscShift())
         MultiBot.frames["MultiBar"].frames["RTSC"]:Show()
         MultiBot.ActionToGroup("rtsc")
         return
     end
 
-    MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y - 34)
+    MultiBot.frames["MultiBar"].setPoint(MultiBot.frames["MultiBar"].x, MultiBot.frames["MultiBar"].y - MultiBot.GetMainBarRtscShift())
     MultiBot.frames["MultiBar"].frames["RTSC"]:Hide()
     MultiBot.ActionToGroup("rtsc reset")
 end
@@ -949,6 +962,55 @@ local function createCombatStrategiesButton(mainFrame)
 	})
 end
 
+local mainBarScalePending = false
+
+-- The bar's x/y stay in UIParent units; setPoint divides them by the new scale, so the bottom right corner does not move.
+function MultiBot.ApplyMainBarScale()
+    local multiBar = MultiBot.frames and MultiBot.frames["MultiBar"]
+    if not multiBar then
+        return
+    end
+
+    -- The client blocks SetScale/SetPoint on the bar in combat; PLAYER_REGEN_ENABLED applies the saved value.
+    if InCombatLockdown() then
+        mainBarScalePending = true
+        return
+    end
+    local wasPending = mainBarScalePending
+    mainBarScalePending = false
+
+    local scale = (MultiBot.GetMainBarScale and MultiBot.GetMainBarScale() or 100) / 100
+    if multiBar:GetScale() == scale and not wasPending then
+        return
+    end
+
+    -- With RTSC on the bar sits one RTSC row above its resting place: keep the bottom of that row where it is.
+    local rtscButton = multiBar.frames["Main"] and multiBar.frames["Main"].buttons["RTSC"]
+    local rtscOn = rtscButton and rtscButton.state == true
+    local y = multiBar.y
+    if rtscOn then
+        y = y - MultiBot.GetMainBarRtscShift()
+    end
+    multiBar:SetScale(scale)
+    if rtscOn then
+        y = y + MultiBot.GetMainBarRtscShift()
+    end
+    multiBar.setPoint(multiBar.x, y)
+end
+
+function MultiBot.FlushPendingMainBarScale()
+    if mainBarScalePending then MultiBot.ApplyMainBarScale() end
+end
+
+-- Logout can precede the deferred resize. Save the point for the new row height.
+function MultiBot.MainBarLogoutY(y)
+    if mainBarScalePending and getMainToggleState("RTSC") then
+        local delta = 34 * MultiBot.GetMainBarScale() / 100 - MultiBot.GetMainBarRtscShift()
+        return math.floor(y + delta + 0.5)
+    end
+    return y
+end
+
 local function saveMultiBarPosition()
     local multiBar = MultiBot.frames and MultiBot.frames["MultiBar"]
     if not multiBar or not MultiBot.SetSavedLayoutValue or not MultiBot.toPoint then
@@ -997,7 +1059,7 @@ end
 local syncMainBarDetectorPosition
 
 local function hideMainBarForAutoHide(state)
-    if state.hidden then
+    if state.hidden or _G.InCombatLockdown() or MultiBot.state == false then
         return
     end
 
@@ -1024,7 +1086,12 @@ local function showMainBarFromAutoHide(state)
     end
 
     if state.hidden then
-        multiBar:Show()
+        if _G.InCombatLockdown() then
+            state.revealPending = true
+            return
+        end
+        state.revealPending = false
+        if MultiBot.state ~= false then multiBar:Show() end
         state.hidden = false
     end
 
@@ -1045,6 +1112,8 @@ syncMainBarDetectorPosition = function(state)
         return
     end
 
+    local hotspotSize = MAINBAR_AUTOHIDE_HOTSPOT_SIZE * multiBar:GetScale()
+    detector:SetSize(hotspotSize, hotspotSize)
     detector:ClearAllPoints()
     detector:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", multiBar.x or 0, multiBar.y or 0)
     state.syncedX = multiBar.x or 0
@@ -1196,7 +1265,25 @@ function MultiBot.InitializeMainUI(tMultiBar)
     MultiBot.ApplyMainBarMoveLockState = applyMoveLockState
     applyMoveLockState()
 
+    -- Native movement could require a protected StopMovingOrSizing after combat starts.
+    -- Track the pointer only while dragging, using the existing update hook.
+    local drag
+    local function moveWithCursor()
+        local x, y = GetCursorPosition()
+        local scale = tMultiBar:GetEffectiveScale()
+        tMultiBar:SetPoint("BOTTOMRIGHT", drag.x + (x - drag.cx) / scale, drag.y + (y - drag.cy) / scale)
+    end
+
+    local function finishDrag()
+        if not drag then return end
+        drag = nil
+        saveMultiBarPosition()
+        syncMainBarDetectorPosition(autoHideState)
+        autoHideState.lastInteraction = GetTime()
+    end
+
     mainButton:SetScript("OnDragStart", function()
+        if _G.InCombatLockdown() then return end
         markMainBarInteraction(autoHideState)
         local moveLocked = mainButton.__mbMoveLocked
         if moveLocked and not IsControlKeyDown() then
@@ -1206,14 +1293,17 @@ function MultiBot.InitializeMainUI(tMultiBar)
             return
         end
 
-        MultiBot.frames["MultiBar"]:StartMoving()
+        local cx, cy = GetCursorPosition()
+        local x, y = MultiBot.toPoint(tMultiBar)
+        -- toPoint returns UIParent units, while SetPoint uses the scaled bar.
+        local scale = tMultiBar:GetScale()
+        drag = { x = x / scale, y = y / scale, cx = cx, cy = cy }
     end)
     mainButton:SetScript("OnDragStop", function()
-        MultiBot.frames["MultiBar"]:StopMovingOrSizing()
-        saveMultiBarPosition()
-        syncMainBarDetectorPosition(autoHideState)
-        markMainBarInteraction(autoHideState)
+        if drag and not _G.InCombatLockdown() then moveWithCursor() end
+        finishDrag()
     end)
+    tMultiBar:HookScript("OnHide", finishDrag)
     mainButton.doLeft = function(button)
         markMainBarInteraction(autoHideState)
         MultiBot.ShowHideSwitch(button.parent.frames[MAIN_FRAME_NAME])
@@ -1227,6 +1317,22 @@ function MultiBot.InitializeMainUI(tMultiBar)
     mainFrame:HookScript("OnHide", function()
         markMainBarInteraction(autoHideState)
     end)
+
+    -- An explicit /mb or minimap choice supersedes any automatic reveal.
+    function MultiBot.MainBarVisibilityApplied()
+        autoHideState.hidden = false
+        autoHideState.revealPending = false
+        autoHideState.lastInteraction = GetTime()
+        detector:Hide()
+    end
+
+    function MultiBot.ResumeMainBarAfterCombat()
+        if _G.InCombatLockdown() then return end
+        finishDrag()
+        autoHideState.lastInteraction = GetTime()
+        autoHideState.elapsed = 0
+        if autoHideState.revealPending then showMainBarFromAutoHide(autoHideState) end
+    end
 
     function MultiBot.MainBarAutoHide_NotifyInteraction()
         markMainBarInteraction(autoHideState)
@@ -1262,11 +1368,16 @@ function MultiBot.InitializeMainUI(tMultiBar)
         -- M11 ownership: keep this OnUpdate local for autohide.
         -- Reason: hover/mouse interaction needs near real-time polling to preserve UX.
         autoHideState.multiBar:HookScript("OnUpdate", function(_, elapsed)
+            if drag then
+                if _G.InCombatLockdown() then finishDrag() else moveWithCursor() end
+                return
+            end
             autoHideState.elapsed = autoHideState.elapsed + elapsed
             if autoHideState.elapsed < MAINBAR_AUTOHIDE_UPDATE_INTERVAL then
                 return
             end
             autoHideState.elapsed = 0
+            if _G.InCombatLockdown() then return end
 
             local configuredEnabled = MultiBot.GetMainBarAutoHideEnabled and MultiBot.GetMainBarAutoHideEnabled() or false
             local configuredDelay = MultiBot.GetMainBarAutoHideDelay and MultiBot.GetMainBarAutoHideDelay() or autoHideState.delay
@@ -1329,6 +1440,10 @@ function MultiBot.InitializeMainUI(tMultiBar)
     local selectedSwapButtonName = nil
 
     local function swapMainButtons(buttonName)
+        if _G.InCombatLockdown() then
+            selectedSwapButtonName = nil
+            return
+        end
         if not buttonName then
             return
         end

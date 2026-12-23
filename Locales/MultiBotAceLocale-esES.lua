@@ -649,6 +649,8 @@ local esESValues = {
   ["options.layout.mainbar_autohide"] = "Activar el auto-ocultado de la barra principal",
   ["options.layout.mainbar_autohide_desc"] = "Marcado: la barra principal se ocultará tras inactividad y volverá a mostrarse al pasar el cursor por su zona activa.",
   ["options.layout.mainbar_autohide_delay"] = "Retraso del auto-ocultado de la barra principal",
+  ["options.layout.mainbar_scale"] = "Tamaño de la barra",
+  ["options.layout.mainbar_scale_desc"] = "Escala toda la barra principal. Un cambio hecho en combate se aplica al terminar el combate.",
   ["options.layout.owner_import"] = "Layout de jugador para importar",
   ["options.layout.export"] = "Exportar diseño",
   ["options.layout.import"] = "Importar diseño",
@@ -907,6 +909,9 @@ local esESValues = {
   ["tips.itemus.slot.S27"] = "Ranura de Carcaj|cffffffff\nMuestra los objetos para la ranura de carcaj.|r\n\n|cffff0000Clic izquierdo para aplicar el filtro|r\n|cff999999(Orden de ejecución: Sistema)|r",
   ["tips.itemus.slot.S28"] = "Ranura de Reliquia|cffffffff\nMuestra los objetos para la ranura de reliquia.|r\n\n|cffff0000Clic izquierdo para aplicar el filtro|r\n|cff999999(Orden de ejecución: Sistema)|r",
   ["tips.itemus.type"] = "Type-Filter|cffffffff\nCon este filtro puedes alternar entre objetos de personajes jugadores y NPCs.\nEste filtro es adicional al de nivel, calidad y ranura.|r\n\n|cffff0000Clic izquierdo para activar o desactivar objetos de NPC|r\n|cff999999(Orden de ejecución: Sistema)|r",
+  ["tips.itemus.search.all"] = "Todos los objetos|cffffffff\nBusca en todos los objetos, sin importar su nivel, calidad o ranura.\nEl filtro de tipo sigue aplicándose.|r\n\n|cffff0000Clic izquierdo para activar este modo|r\n|cff999999(Orden de ejecución: Sistema)|r",
+  ["tips.itemus.search.filters"] = "Filtros seleccionados|cffffffff\nBusca solo entre los objetos que coinciden con el nivel, la calidad y la ranura elegidos.\nEl filtro de tipo sigue aplicándose.|r\n\n|cffff0000Clic izquierdo para activar este modo|r\n|cff999999(Orden de ejecución: Sistema)|r",
+  ["info.itemus.search.empty"] = "Ningún objeto coincide con tu búsqueda. La búsqueda usa los nombres de los objetos en inglés.",
   ["tips.deathknight.presence.master"] = "Presence-Control|cffffffff\nEste control te permite seleccionar, activar o desactivar la Presencia predeterminada.|r\n\n|cffff0000Clic izquierdo para mostrar u ocultar Opciones|r\n|cff999999(Orden de ejecución: Sistema)|r\n\n|cffff0000Clic derecho para activar o desactivar la Presencia predeterminada.|r\n|cff999999(Orden de ejecución: Bot)|r",
   ["tips.deathknight.presence.Profano"] = "Profano-Presence|cffffffff\nActiva la Presencia Profana.|r\n\n|cffff0000Clic izquierdo para activar Presencia Profana|r\n|cff999999(Orden de ejecución: Bot)|r",
   ["tips.deathknight.presence.frost"] = "Frost-Presence|cffffffff\nActiva la Presencia de Escarcha.|r\n\n|cffff0000Clic izquierdo para activar Presencia de Escarcha|r\n|cff999999(Orden de ejecución: Bot)|r",
@@ -1567,6 +1572,26 @@ local esESValues = {
   ["reset.feedback.no_bots"] = "[MultiBot] No se encontraron bots para reiniciar.",
   ["reset.feedback.failed.generic"] = "[MultiBot] No se pudo completar el reinicio.",
 -- MB_BOT_RESET_FEEDBACK_V1_END
+-- MB_KEY_BINDINGS_I18N_V1_BEGIN
+  ["binding.header"] = "MultiBot",
+  ["binding.follow"] = "Follow",
+  ["binding.stay"] = "Stay",
+  ["binding.toggle_follow_stay"] = "Alternar Follow/Stay",
+  ["binding.flee"] = "Flee",
+  ["binding.attack_all"] = "Atacar mi objetivo: todos los bots",
+  ["binding.attack_tank"] = "Atacar mi objetivo: tanques",
+  ["binding.attack_dps"] = "Atacar mi objetivo: DPS",
+  ["binding.attack_melee"] = "Atacar mi objetivo: cuerpo a cuerpo",
+  ["binding.attack_ranged"] = "Atacar mi objetivo: a distancia",
+  ["binding.attack_rti"] = "Atacar objetivo RTI",
+  ["binding.pull_rti"] = "Pull objetivo RTI",
+  ["binding.summon"] = "Group-Summon",
+  ["binding.drink"] = "Group-Drink",
+  ["binding.release"] = "Group-Release",
+  ["binding.revive"] = "Group-Revive",
+  ["binding.passive"] = "Alternar Passive-Mode",
+  ["binding.toggle_ui"] = "Mostrar/ocultar MultiBot",
+-- MB_KEY_BINDINGS_I18N_V1_END
 
 }
 
