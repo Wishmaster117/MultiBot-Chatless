@@ -25,6 +25,9 @@ local ITEMUS_UI_DEFAULTS = {
     filterButtonSpacing = 32,
     slotButtonSize = 26,
     typePanelHeight = 96,
+    searchPanelHeight = 30,
+    searchBoxWidth = 200,
+    searchDelay = 0.2,
     slotButtonSpacing = 30,
     itemButtonSize = 32,
     itemSpacingX = 38,
@@ -113,6 +116,11 @@ local function getItemusEmptyStateMessage()
     end
 
     return firstSentence
+end
+
+local function getItemusSearchEmptyMessage()
+    local fallback = "No items match your search."
+    return stripTooltipFormatting(MultiBot.L and MultiBot.L("info.itemus.search.empty", fallback) or fallback)
 end
 
 local function getItemusCountLabel(total)
@@ -366,7 +374,16 @@ local function createItemButton(parent, itemus)
     button.itemName = nil
     button.link = nil
 
+    button:SetScript("OnMouseDown", function(self)
+        self.pressedItemId = self.itemId
+    end)
+
     button:SetScript("OnClick", function(self)
+        -- The list can refresh between press and release; only the item that was pressed may be generated.
+        local pressedItemId = self.pressedItemId
+        self.pressedItemId = nil
+        if pressedItemId ~= nil and pressedItemId ~= self.itemId then return end
+
         if self.itemId and self.itemId > 0 then
             MultiBot.doDotWithTarget(".additem", self.itemId .. " 1")
         end
@@ -581,6 +598,26 @@ local function syncFilterSelectionButtons(itemus)
     end
 end
 
+local function syncSearchModeButtons(itemus)
+    for mode, button in pairs(itemus.searchModeButtons or {}) do
+        if mode == itemus.searchMode then button:Disable() else button:Enable() end
+    end
+end
+
+local function armSearchTimer(itemus, delay)
+    itemus.searchTimerPending = true
+    MultiBot.TimerAfter(delay, function()
+        local remaining = itemus.searchDeadline - GetTime()
+        if remaining > 0.001 then
+            armSearchTimer(itemus, remaining)
+            return
+        end
+
+        itemus.searchTimerPending = false
+        itemus:ApplySearchBox()
+    end)
+end
+
 local function applyItemusFilterUpdates(itemus, updates)
     if not itemus or type(updates) ~= "table" then
         return
@@ -622,6 +659,7 @@ local function createButtonGrid(parent, itemus, kind, definitions, config)
         end
         button:SetScript("OnClick", function(self)
             if itemus and itemus.SetFilters then
+                itemus:PrepareFilterClick(kind)
                 itemus:SetFilters({
                     [kind] = self.value,
                     RareColor = definition.color,
@@ -635,6 +673,35 @@ local function createButtonGrid(parent, itemus, kind, definitions, config)
     end
 
     return buttons
+end
+
+local function createSearchModeButton(parent, itemus, mode, tipKey)
+    local button = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    button:SetText(getLocalizedHeadline(tipKey, mode))
+    button:GetFontString():SetFontObject(GameFontNormalSmall)
+    button:SetSize(button:GetFontString():GetStringWidth() + 24, 22)
+    button.value = mode
+    button.tip = MultiBot.L(tipKey)
+
+    button:SetScript("OnClick", function(self)
+        itemus:ApplySearchBox()
+        itemus:SetSearchMode(self.value)
+    end)
+
+    button:SetScript("OnEnter", function(self)
+        if not self.tip or not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.tip, 1, 1, 1, true)
+        GameTooltip:Show()
+    end)
+
+    button:SetScript("OnLeave", function()
+        if GameTooltip and GameTooltip.Hide then
+            GameTooltip:Hide()
+        end
+    end)
+
+    return button
 end
 
 local function createItemusContent(window, itemus)
@@ -652,8 +719,14 @@ local function createItemusContent(window, itemus)
     filterPanel:SetHeight(ITEMUS_UI_DEFAULTS.filterPanelHeight)
     addSimpleBackdrop(filterPanel, 0.55)
 
+    local searchPanel = CreateFrame("Frame", nil, root)
+    searchPanel:SetPoint("TOPLEFT", filterPanel, "BOTTOMLEFT", 0, -ITEMUS_UI_DEFAULTS.panelGap)
+    searchPanel:SetPoint("TOPRIGHT", filterPanel, "BOTTOMRIGHT", 0, -ITEMUS_UI_DEFAULTS.panelGap)
+    searchPanel:SetHeight(ITEMUS_UI_DEFAULTS.searchPanelHeight)
+    addSimpleBackdrop(searchPanel, 0.55)
+
     local itemsPanel = CreateFrame("Frame", nil, root)
-    itemsPanel:SetPoint("TOPLEFT", filterPanel, "BOTTOMLEFT", 0, -ITEMUS_UI_DEFAULTS.panelGap)
+    itemsPanel:SetPoint("TOPLEFT", searchPanel, "BOTTOMLEFT", 0, -ITEMUS_UI_DEFAULTS.panelGap)
     itemsPanel:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -ITEMUS_UI_DEFAULTS.panelInset, ITEMUS_UI_DEFAULTS.panelInset)
     addSimpleBackdrop(itemsPanel, 0.55)
 
@@ -692,6 +765,31 @@ local function createItemusContent(window, itemus)
         Type = createButtonGrid(typePanel, itemus, "Type", TYPE_OPTIONS, { startX = 8, startY = -34, columns = 2, spacing = 36, size = ITEMUS_UI_DEFAULTS.filterButtonSize }),
         Slot = createButtonGrid(slotPanel, itemus, "Slot", SLOT_OPTIONS, { startX = 8, startY = -30, columns = ITEMUS_UI_DEFAULTS.slotColumns, spacing = ITEMUS_UI_DEFAULTS.slotButtonSpacing, size = ITEMUS_UI_DEFAULTS.slotButtonSize }),
     }
+
+    local searchLabel = searchPanel:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    searchLabel:SetPoint("LEFT", searchPanel, "LEFT", 12, 0)
+    searchLabel:SetText(SEARCH or "Search")
+
+    local searchBox = CreateFrame("EditBox", nil, searchPanel, "InputBoxTemplate")
+    searchBox:SetAutoFocus(false)
+    searchBox:SetSize(ITEMUS_UI_DEFAULTS.searchBoxWidth, 20)
+    searchBox:SetPoint("LEFT", searchLabel, "RIGHT", 10, 0)
+    searchBox:SetFontObject(GameFontHighlightSmall)
+    searchBox:SetTextInsets(8, 8, 0, 0)
+    searchBox:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    searchBox:SetScript("OnTextChanged", function(_, userInput)
+        if userInput then
+            itemus:QueueSearch()
+        end
+    end)
+
+    local allSearchModeButton = createSearchModeButton(searchPanel, itemus, "all", "tips.itemus.search.all")
+    allSearchModeButton:SetPoint("LEFT", searchBox, "RIGHT", 8, 0)
+
+    local filtersSearchModeButton = createSearchModeButton(searchPanel, itemus, "filters", "tips.itemus.search.filters")
+    filtersSearchModeButton:SetPoint("LEFT", allSearchModeButton, "RIGHT", 4, 0)
 
     local pageLabel = itemsPanel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     pageLabel:SetPoint("TOP", itemsPanel, "TOP", 0, -8)
@@ -745,6 +843,8 @@ local function createItemusContent(window, itemus)
     scrollChild:SetHeight(ITEMUS_UI_DEFAULTS.minCanvasHeight)
     scrollFrame:SetScrollChild(scrollChild)
 
+    itemus.searchBox = searchBox
+    itemus.searchModeButtons = { all = allSearchModeButton, filters = filtersSearchModeButton }
     itemus.pageLabel = pageLabel
     itemus.resultsLabel = resultsLabel
     itemus.summaryLabel = summaryLabel
@@ -773,7 +873,16 @@ local function updateItemusSummary(itemus, total, fromIndex, toIndex)
         local slotText = getDefinitionHeadline(SLOT_OPTIONS, itemus.slot, itemus.slot)
         local typeText = tostring(itemus.type or "PC")
         local rareColor = tostring(itemus.color or "cffffffff")
-        itemus.summaryLabel:SetText(levelText .. "  •  |" .. rareColor .. rareText .. "|r  •  " .. slotText .. "  •  " .. typeText)
+        local searchQuery = itemus.searchQuery or ""
+        local queryText = "\"" .. searchQuery:gsub("|", "||") .. "\""
+
+        if searchQuery == "" then
+            itemus.summaryLabel:SetText(levelText .. "  •  |" .. rareColor .. rareText .. "|r  •  " .. slotText .. "  •  " .. typeText)
+        elseif itemus.searchMode == "filters" then
+            itemus.summaryLabel:SetText(levelText .. "  •  |" .. rareColor .. rareText .. "|r  •  " .. slotText .. "  •  " .. typeText .. "  •  " .. queryText)
+        else
+            itemus.summaryLabel:SetText(getLocalizedHeadline("tips.itemus.search.all", "All items") .. "  •  " .. queryText .. "  •  " .. typeText)
+        end
     end
 end
 
@@ -862,6 +971,8 @@ function MultiBot.InitializeItemusFrame()
         itemus.rare = itemus.rare or "R00"
         itemus.slot = itemus.slot or "S00"
         itemus.type = itemus.type or "PC"
+        itemus.searchQuery = itemus.searchQuery or ""
+        itemus.searchMode = itemus.searchMode or "all"
         itemus.max = itemus.max or 1
         itemus.now = itemus.now or 1
     end
@@ -913,6 +1024,9 @@ function MultiBot.InitializeItemusFrame()
 
     function itemus:Open(page)
         self:Show()
+        if self:ApplySearchBox({ refresh = false }) then
+            page = nil
+        end
         return self:Refresh(page)
     end
 
@@ -969,6 +1083,75 @@ function MultiBot.InitializeItemusFrame()
         return self
     end
 
+    function itemus:SetSearchQuery(query, options)
+        local nextQuery = self.normalizeSearchQuery(query)
+        if nextQuery == (self.searchQuery or "") then
+            return self
+        end
+
+        self.searchQuery = nextQuery
+        self.now = 1
+
+        local config = options or {}
+        if config.refresh == false then
+            return self
+        end
+
+        self:Refresh(1)
+        return self
+    end
+
+    function itemus:SetSearchMode(mode, options)
+        local nextMode = (mode == "filters") and "filters" or "all"
+        if self.searchMode == nextMode then
+            return self
+        end
+
+        self.searchMode = nextMode
+        syncSearchModeButtons(self)
+
+        local config = options or {}
+        if (self.searchQuery or "") == "" or config.refresh == false then
+            return self
+        end
+
+        self.now = 1
+        self:Refresh(1)
+        return self
+    end
+
+    -- Takes the box text now instead of at the end of the typing pause; true when the query changed.
+    function itemus:ApplySearchBox(options)
+        if not self.searchBox then
+            return false
+        end
+
+        local before = self.searchQuery or ""
+        self:SetSearchQuery(self.searchBox:GetText(), options)
+        return (self.searchQuery or "") ~= before
+    end
+
+    -- A keystroke only moves the deadline: TimerAfter makes a frame per call on 3.3.5a, so one timer stays pending.
+    function itemus:QueueSearch()
+        if not MultiBot.TimerAfter then
+            self:ApplySearchBox()
+            return
+        end
+
+        self.searchDeadline = GetTime() + ITEMUS_UI_DEFAULTS.searchDelay
+        if not self.searchTimerPending then
+            armSearchTimer(self, ITEMUS_UI_DEFAULTS.searchDelay)
+        end
+    end
+
+    -- Level, Rarity and Slot do nothing visible in an all-items search, so choosing one narrows it.
+    function itemus:PrepareFilterClick(kind)
+        self:ApplySearchBox({ refresh = false })
+        if kind ~= "Type" and (self.searchQuery or "") ~= "" and self.searchMode ~= "filters" then
+            self:SetSearchMode("filters", { refresh = false })
+        end
+    end
+
     function itemus:Refresh(page)
         local targetPage = page
         if targetPage == nil then
@@ -999,6 +1182,11 @@ function MultiBot.InitializeItemusFrame()
 
         if (payload.total or 0) == 0 then
             updateItemusSummary(self, 0, payload.fromIndex, payload.toIndex)
+            if (self.searchQuery or "") ~= "" then
+                self.emptyLabel:SetText(getItemusSearchEmptyMessage())
+            else
+                self.emptyLabel:SetText(getItemusEmptyStateMessage())
+            end
             self.emptyLabel:Show()
             ensureButtonPool(self, 0)
             clearItemButtonPool(self)
@@ -1044,6 +1232,7 @@ function MultiBot.InitializeItemusFrame()
 
     MultiBot.itemus = itemus
     syncFilterSelectionButtons(itemus)
+    syncSearchModeButtons(itemus)
     updateNavigation(itemus)
     updateItemusSummary(itemus, 0)
     return itemus
