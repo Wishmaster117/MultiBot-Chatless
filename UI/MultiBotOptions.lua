@@ -555,6 +555,17 @@ local function buildLegacyOptionsContent(panel)
   scrollChild.s_thr_rate._refresh(); scrollChild.s_thr_burst._refresh()
 end
 
+function MultiBot.RefreshMainBarMoveLockCheckbox(locked)
+  local panel = MultiBot._optionsPanel
+  local checkbox = panel and panel.chkMainBarMoveLocked
+  if not checkbox then return end
+  if checkbox.SetChecked then
+    checkbox:SetChecked(locked)
+  else
+    checkbox:SetValue(locked)
+  end
+end
+
 function MultiBot.BuildOptionsPanel()
   if MultiBot._optionsBuilt then return end
 
@@ -1053,6 +1064,8 @@ function MultiBot.BuildOptionsPanel()
       { text = optL("options.tabs.intervals"), value = "intervals" },
     })
     tabGroup:SetCallback("OnGroupSelected", function(widget, _, group)
+      -- AceGUI may reuse the layout checkbox for a different tab.
+      panel.chkMainBarMoveLocked = nil
       widget:ReleaseChildren()
       if group == "minimap" then
         buildMinimapTab(widget)

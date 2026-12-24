@@ -299,6 +299,9 @@ function MultiBot.SetMainBarMoveLocked(value)
   if MultiBot.ApplyMainBarMoveLockState then
     MultiBot.ApplyMainBarMoveLockState(mainBar.moveLocked)
   end
+  if MultiBot.RefreshMainBarMoveLockCheckbox then
+    MultiBot.RefreshMainBarMoveLockCheckbox(mainBar.moveLocked)
+  end
   return mainBar.moveLocked
 end
 
