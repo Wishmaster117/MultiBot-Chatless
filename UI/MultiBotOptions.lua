@@ -173,7 +173,7 @@ local function buildLegacyOptionsContent(panel)
   local mainBarAutoHideEnabled = MultiBot.GetMainBarAutoHideEnabled and MultiBot.GetMainBarAutoHideEnabled() or false
   local mainBarAutoHideDelay = MultiBot.GetMainBarAutoHideDelay and MultiBot.GetMainBarAutoHideDelay() or 60
   local mainBarScale = MultiBot.GetMainBarScale and MultiBot.GetMainBarScale() or 100
-  local lootMasterUIEnabled = MultiBot.GetLootMasterUIEnabled and MultiBot.GetLootMasterUIEnabled() or true
+  local lootMasterUIEnabled = not MultiBot.GetLootMasterUIEnabled or MultiBot.GetLootMasterUIEnabled() ~= false
 
   local strataDropDown = CreateFrame("Frame", "MultiBotStrataDropDown", scrollChild, "UIDropDownMenuTemplate")
 
@@ -651,7 +651,7 @@ function MultiBot.BuildOptionsPanel()
       local mainBarAutoHideEnabled = MultiBot.GetMainBarAutoHideEnabled and MultiBot.GetMainBarAutoHideEnabled() or false
       local mainBarAutoHideDelay = MultiBot.GetMainBarAutoHideDelay and MultiBot.GetMainBarAutoHideDelay() or 60
       local mainBarScale = MultiBot.GetMainBarScale and MultiBot.GetMainBarScale() or 100
-      local lootMasterUIEnabled = MultiBot.GetLootMasterUIEnabled and MultiBot.GetLootMasterUIEnabled() or true
+      local lootMasterUIEnabled = not MultiBot.GetLootMasterUIEnabled or MultiBot.GetLootMasterUIEnabled() ~= false
 
       local chkMainBarMoveLocked = AceGUI:Create("CheckBox")
       chkMainBarMoveLocked:SetLabel(mainBarMoveLockLabel)
