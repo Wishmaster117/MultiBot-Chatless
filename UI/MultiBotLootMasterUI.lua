@@ -1716,7 +1716,8 @@ local function BuildCandidateList(slot, unitClasses)
                 classFile = unitClasses[NormalizeUnitName(name)] or classToken,
             }
 
-            if gear and not scores then
+            local score = scores and scores[name]
+            if gear and score == nil then
                 -- Local hints are not proof that the bot can equip this item.
                 local class = candidate.classFile
                 local rank = ARMOR_RANK[itemProfile.armorType]
@@ -1726,11 +1727,12 @@ local function BuildCandidateList(slot, unitClasses)
                     ScoreCandidateForItem(candidate, itemProfile)
                     ApplyLootPreferenceScore(candidate, itemProfile)
                     candidate.estimated = true
+                    -- Keep estimates (1..99) below any confirmed upgrade without changing the displayed score.
+                    candidate.rankScore = candidate.lootScore / 100
                 end
                 candidate.recommend = false
             elseif gear then
                 candidate.lootRole = GetCandidateRole(candidate)
-                local score = scores and scores[name]
                 candidate.advice = score
                 candidate.adviceScores = scores
                 candidate.lootScore = score and score > 0 and score or nil
@@ -2536,10 +2538,9 @@ function LootMasterUI:Open()
 end
 
 function LootMasterUI:Close()
-    resetLoot()
-    if CloseAllDropdowns then
-        CloseAllDropdowns()
-    end
+    -- Options can close the window before the server clears an awarded slot.
+    hideLoot()
+    session.choices = {}
 
     if self.frame then
         self.frame:Hide()
@@ -2629,17 +2630,21 @@ eventFrame:RegisterEvent("LOOT_CLOSED")
 eventFrame:RegisterEvent("PARTY_LOOT_METHOD_CHANGED")
 
 eventFrame:SetScript("OnEvent", function(_, event, ...)
-    if not IsLootMasterUIEnabled() then
-        if event == "LOOT_CLOSED" then
-            LootMasterUI:Close()
+    local enabled = IsLootMasterUIEnabled()
+    if event == "LOOT_OPENED" or event == "LOOT_CLOSED" then
+        resetLoot()
+        LootMasterUI:Close()
+        if enabled and event == "LOOT_OPENED" then
+            LootMasterUI:OnLootOpened(...)
         end
         return
     end
 
-    if event == "LOOT_OPENED" then
-        LootMasterUI:Close()
-        LootMasterUI:OnLootOpened(...)
-        return
+    -- While disabled, only track slot changes for outstanding submissions.
+    if not enabled then
+        if event ~= "LOOT_SLOT_CHANGED" and event ~= "LOOT_SLOT_CLEARED" then return end
+        local slot = ...
+        if not session.pending[slot] and not session.late[slot] then return end
     end
 
     if event == "LOOT_SLOT_CHANGED" then
@@ -2668,7 +2673,7 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
     end
 
     if event == "LOOT_SLOT_CHANGED" or event == "LOOT_SLOT_CLEARED" then
-        if LootMasterUI.frame and LootMasterUI.frame:IsShown() then
+        if enabled and LootMasterUI.frame and LootMasterUI.frame:IsShown() then
             QueueRefresh(0.05)
         end
         return
@@ -2679,10 +2684,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
             LootMasterUI:Refresh()
         end
         return
-    end
-
-    if event == "LOOT_CLOSED" then
-        LootMasterUI:Close()
     end
 end)
 
