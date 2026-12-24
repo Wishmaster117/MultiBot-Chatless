@@ -666,7 +666,7 @@ MultiBot.addEvery = function(pFrame, pCombat, pNormal)
 				end
 			end
 
-			MultiBot.talent.inspectionRequest = { guid = guid }
+			MultiBot.talent.inspectionRequest = { guid = guid, bot = pButton.getName() }
 			MultiBot.timer.talent.elapsed = 0
 			pButton.setEnable()
 

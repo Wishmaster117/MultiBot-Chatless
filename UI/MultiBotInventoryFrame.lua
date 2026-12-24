@@ -1408,6 +1408,19 @@ end
 
 local function openInspectForInventoryBot(botName)
     local unit = MultiBot.toUnit and MultiBot.toUnit(botName)
+    -- Small raids can include players outside our party subgroup.
+    if not unit then
+        local size = GetNumRaidMembers()
+        if size <= 5 then
+            for index = 1, size do
+                local raidUnit = "raid" .. index
+                if UnitName(raidUnit) == botName then
+                    unit = raidUnit
+                    break
+                end
+            end
+        end
+    end
     return MultiBot.RequestUnitInspection(unit)
 end
 

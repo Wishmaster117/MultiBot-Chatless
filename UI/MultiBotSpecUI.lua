@@ -437,28 +437,48 @@ local function getSpecDropdownCharacterKey()
 end
 
 
-local refreshSerial = 0
 local function refreshSpecTalentInspection(bot, className, delay)
-    refreshSerial = refreshSerial + 1
-    local serial = refreshSerial
+    local talent = MultiBot.talent
+    if not talent then return end
+    local snapshots = talent.__talentsTabSnapshots
+    if snapshots then snapshots[talent.getTalentsTabSnapshotKey(bot)] = nil end
+    local pending = talent.inspectionRequest
+    if talent.name ~= bot and (talent:IsShown() or MultiBot.auto.talent
+        or (pending and not pending.waiting)) then return end
+    local previousGUID = MultiBot.lastInspectionGUID
     local unit = MultiBot.toUnit(bot)
     local guid = unit and UnitGUID(unit)
     if not guid then return end
 
-    local previousGUID = MultiBot.lastInspectionGUID
-    MultiBot.TimerAfter(delay or 0.2, function()
-        if previousGUID ~= MultiBot.lastInspectionGUID then return end
-        if serial ~= refreshSerial or MultiBot.auto.talent then return end
+    local request = { guid = guid, bot = bot, waiting = true }
+    talent.inspectionRequest = request
+    MultiBot.auto.talent = false
+    local remaining = 20
+    local function tryRefresh()
+        if talent.inspectionRequest ~= request then return end
         local current = MultiBot.toUnit(bot)
-        if not current or UnitGUID(current) ~= guid then return end
-        local talent = MultiBot.talent
-        if not talent or (talent:IsShown() and talent.name ~= bot) then return end
-        if MultiBot.RequestUnitInspection(current, true) ~= guid then return end
+        if not current or UnitGUID(current) ~= guid or (talent:IsShown() and talent.name ~= bot)
+            or (previousGUID ~= MultiBot.lastInspectionGUID and MultiBot.lastInspectionGUID ~= guid) then
+            talent.cancelInspection(request)
+            return
+        end
+        local inspected, reason = MultiBot.RequestUnitInspection(current, true)
+        if talent.inspectionRequest ~= request then return end
+        if reason == "busy" and remaining > 0 then
+            remaining = remaining - 1
+            MultiBot.TimerAfter(0.5, tryRefresh)
+            return
+        end
+        if inspected ~= guid then
+            talent.cancelInspection(request)
+            return
+        end
+        request.waiting = nil
         talent.name, talent.class = bot, className
-        talent.inspectionRequest = { guid = guid }
         MultiBot.timer.talent.elapsed = 0
         MultiBot.auto.talent = true
-    end)
+    end
+    MultiBot.TimerAfter(delay or 0.2, tryRefresh)
 end
 
 -- Whisper handler routed by central event dispatcher.

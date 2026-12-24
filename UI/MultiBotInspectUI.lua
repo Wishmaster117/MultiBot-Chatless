@@ -13,10 +13,15 @@ function MultiBot.RequestUnitInspection(unit, dataOnly)
 
     local inspect = InspectUnit
     if dataOnly then
-        if InspectFrame and InspectFrame:IsShown() then return false end
+        if InspectFrame and InspectFrame:IsShown() then
+            local current = InspectFrame.unit
+            if not current or UnitGUID(current) ~= guid then return false, "busy" end
+        end
         inspect = _G.NotifyInspect
     end
     if type(inspect) ~= "function" then return false end
+    -- A new visual request can reuse the same window and GUID without hiding it.
+    if not dataOnly then MultiBot.inspectWindowSession = {} end
     local ok, result = pcall(inspect, unit)
     if not ok or result == false or UnitGUID(unit) ~= guid then return false end
     MultiBot.lastInspectionGUID = guid

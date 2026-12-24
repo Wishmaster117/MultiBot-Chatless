@@ -205,22 +205,25 @@ local function syncOutfitButtonState(enabled, botName)
     end
 end
 
-local ownedInspectFrame, ownedInspectGUID
+local ownedInspectFrame, ownedInspectGUID, ownedSession, ownedBot
 local hookedInspectFrame
 
 local function releaseInspect()
-    ownedInspectFrame, ownedInspectGUID = nil, nil
+    ownedInspectFrame, ownedInspectGUID, ownedSession, ownedBot = nil, nil, nil, nil
 end
 
 local function openInspectForBot(botName)
     local unit = MultiBot.toUnit(botName)
+    local previousFrame, previousGUID = ownedInspectFrame, ownedInspectGUID
+    local wasOwned = ownedSession and ownedSession == MultiBot.inspectWindowSession
+    if ownedBot ~= botName or not wasOwned then releaseInspect() end
     if not unit or not UnitExists(unit) then return nil end
     local wasOpen = InspectFrame and InspectFrame:IsShown()
     if wasOpen then
         local inspected = InspectFrame.unit
         if not inspected or not UnitExists(inspected) then return nil end
         if UnitIsUnit(inspected, unit) then return InspectFrame end
-        if InspectFrame ~= ownedInspectFrame or UnitGUID(inspected) ~= ownedInspectGUID then return nil end
+        if not wasOwned or InspectFrame ~= previousFrame or UnitGUID(inspected) ~= previousGUID then return nil end
     end
     local guid = MultiBot.RequestUnitInspection(unit)
     local frame = InspectFrame
@@ -232,13 +235,14 @@ local function openInspectForBot(botName)
         hookedInspectFrame = frame
     end
     ownedInspectFrame, ownedInspectGUID = frame, guid
+    ownedSession, ownedBot = MultiBot.inspectWindowSession, botName
     return frame
 end
 
 local function closeInspectForBot()
-    local frame, guid = ownedInspectFrame, ownedInspectGUID
+    local frame, guid, session = ownedInspectFrame, ownedInspectGUID, ownedSession
     releaseInspect()
-    if frame and frame == InspectFrame and frame:IsShown() and frame.unit
+    if frame and session == MultiBot.inspectWindowSession and frame == InspectFrame and frame:IsShown() and frame.unit
         and UnitGUID(frame.unit) == guid then
         HideUIPanel(frame)
     end
@@ -1473,6 +1477,7 @@ function MultiBot.InitializeOutfitFrame()
     end
 
     function outfits:setBotName(botName)
+        if ownedBot ~= botName then releaseInspect() end
         self.name = botName or ""
         if self.window and self.window.SetTitle then
             self.window:SetTitle(getWindowTitle(self.name))
