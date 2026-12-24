@@ -73,6 +73,7 @@ local CAPABILITY_STATE_FIELDS = {
   [CRAFT_RECIPE_TARGET_CAPABILITY] = "craftRecipeTargetCapable",
   [LOOT_RULE_ITEM_CAPABILITY] = "lootRuleItemCapable",
   [ALT_ROSTER_CAPABILITY] = "altRosterCapable",
+  LM_ADVICE_V1 = "lootAdviceCapable",
   [BOT_LIFECYCLE_CAPABILITY] = "botLifecycleCapable",
   ["BOT_GROUP_REMOVE_V1"] = "botGroupRemoveCapable",
   ["BOT_GROUP_LIFECYCLE_V1"] = "botGroupLifecycleCapable",
@@ -2652,6 +2653,12 @@ function Comm.RequestBotDetail(name)
   end
 
   return Comm.Send("GET", "DETAIL~" .. name)
+end
+
+function Comm.RequestLootAdvice(token, slot, id)
+  local state = ensureBridgeState()
+  if not state.connected or not state.lootAdviceCapable then return false end
+  return Comm.Send("GET", "LM_ADVICE~" .. token .. "~" .. slot .. "~" .. id)
 end
 
 function Comm.RequestBotDetails()
@@ -13384,6 +13391,12 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
     state.connected = true
     state.lastError = nil
     Comm.ApplyStatesPayload(payload)
+    return true
+  end
+
+  if opcode == "LM_PART" or opcode == "LM_END" then
+    local ui = _G.MultiBotLootMasterUI
+    if ui and ui.ReceiveAdvice then ui:ReceiveAdvice(opcode, payload) end
     return true
   end
 
