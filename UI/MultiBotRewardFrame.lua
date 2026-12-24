@@ -139,7 +139,7 @@ local function buildRow(parent, yOffset)
 	inspectProxy.doLeft = function(pButton)
 		local tName = pButton.getName()
 		if(tName) then
-			InspectUnit(tName)
+			-- The inventory opens the inspection once it resolves the bot.
 			requestBotInventory(tName)
 		end
 	end

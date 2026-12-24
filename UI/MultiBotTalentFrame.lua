@@ -150,6 +150,8 @@ local function syncTalentButtonStateOnHide()
         return
     end
 
+    talentFrame.inspectionRequest = nil
+    MultiBot.auto.talent = false
     setTalentButtonEnabled(talentFrame.name, false)
 end
 
@@ -2083,6 +2085,7 @@ function MultiBot.InitializeTalentFrameModule()
         end
 
         if options.retryAfter and options.retryAction then
+            options.retryScheduled = true
             MultiBot.TimerAfter(options.retryAfter, options.retryAction)
             return true
         end
@@ -2258,10 +2261,53 @@ function MultiBot.InitializeTalentFrameModule()
         })
     end
 
+    function MultiBot.talent.cancelInspection(request)
+        local talent = MultiBot.talent
+        if not request or talent.inspectionRequest ~= request then return end
+        talent.inspectionRequest = nil
+        MultiBot.auto.talent = false
+        setTalentButtonEnabled(request.bot, false)
+        if talent.name == request.bot and talent:IsShown() then talent:Hide() end
+    end
+
     MultiBot.talent.setTalents = function()
-        MultiBot.talent.__talentsTabApplyMode = nil
-        MultiBot.talent.__talentsApplyPending = false
-        MultiBot.talent.renderTalentBuild(MultiBot.talent.getTalentsBuildOptions())
+        local talent = MultiBot.talent
+        local request = talent.inspectionRequest
+        if request then
+            if request.waiting then return end
+            local unit = MultiBot.toUnit(request.bot)
+            local frame = InspectFrame
+            local conflicting = frame and frame:IsShown()
+                and (not frame.unit or UnitGUID(frame.unit) ~= request.guid)
+            if talent.name ~= request.bot or not unit or UnitGUID(unit) ~= request.guid
+                or MultiBot.lastInspectionGUID ~= request.guid or conflicting then
+                talent.cancelInspection(request)
+                return
+            end
+        end
+        talent.__talentsTabApplyMode = nil
+        talent.__talentsApplyPending = false
+        local options = talent.getTalentsBuildOptions()
+        if not request then return talent.renderTalentBuild(options) end
+
+        -- Only this render attempt may retry. A later render supersedes it.
+        local maxRetries = 20
+        local attempt = {}
+        request.attempt = attempt
+        options.retryAction = function()
+            if talent.inspectionRequest ~= request or request.attempt ~= attempt then return end
+            request.retries = (request.retries or 0) + 1
+            if request.retries > maxRetries then
+                talent.cancelInspection(request)
+                return
+            end
+            talent.setTalents()
+        end
+        if talent.renderTalentBuild(options) then
+            request.attempt, request.retries = nil, 0
+        elseif not options.retryScheduled and request.attempt == attempt then
+            talent.cancelInspection(request)
+        end
     end
 
     function MultiBot.talent.updateTalentArrowState(tTab, tArrow)

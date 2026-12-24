@@ -437,9 +437,76 @@ local function getSpecDropdownCharacterKey()
 end
 
 
---------------------------------------------------------------
+-- One hook per frame. Read the current request so old selections are not retained.
+local watchedInspections = setmetatable({}, { __mode = "k" })
+local function resumeAfterInspectHide(frame)
+    local talent = MultiBot.talent
+    local request = talent and talent.inspectionRequest
+    if not request or request.blockedFrame ~= frame then return end
+    local resume = request.resume
+    request.blockedFrame, request.resume = nil, nil
+    -- Wait until Blizzard has finished clearing its inspection data.
+    MultiBot.TimerAfter(0.1, resume)
+end
+
+local function refreshSpecTalentInspection(bot, className, delay)
+    local talent = MultiBot.talent
+    if not talent then return end
+    local snapshots = talent.__talentsTabSnapshots
+    if snapshots then snapshots[talent.getTalentsTabSnapshotKey(bot)] = nil end
+    local pending = talent.inspectionRequest
+    if talent.name ~= bot and (talent:IsShown() or MultiBot.auto.talent
+        or (pending and not pending.waiting)) then return end
+    local previousGUID = MultiBot.lastInspectionGUID
+    local unit = MultiBot.toUnit(bot)
+    local guid = unit and UnitGUID(unit)
+    if not guid then return end
+
+    local request = { guid = guid, bot = bot, waiting = true }
+    talent.inspectionRequest = request
+    MultiBot.auto.talent = false
+    local remaining = 20
+    local function tryRefresh()
+        if talent.inspectionRequest ~= request then return end
+        local current = MultiBot.toUnit(bot)
+        if not current or UnitGUID(current) ~= guid or (talent:IsShown() and talent.name ~= bot)
+            or (previousGUID ~= MultiBot.lastInspectionGUID and MultiBot.lastInspectionGUID ~= guid) then
+            talent.cancelInspection(request)
+            return
+        end
+        local inspected, reason = MultiBot.RequestUnitInspection(current, true)
+        if talent.inspectionRequest ~= request then return end
+        if reason == "busy" then
+            -- Detect quick retargets even if the frame stays visible.
+            if remaining > 0 then
+                remaining = remaining - 1
+                MultiBot.TimerAfter(0.5, tryRefresh)
+                return
+            end
+            -- Stop polling, but keep this refresh until the other inspection closes.
+            local frame = InspectFrame
+            if frame and frame.HookScript then
+                if not watchedInspections[frame] then
+                    frame:HookScript("OnHide", resumeAfterInspectHide)
+                    watchedInspections[frame] = true
+                end
+                request.blockedFrame, request.resume = frame, tryRefresh
+                return
+            end
+        end
+        if inspected ~= guid then
+            talent.cancelInspection(request)
+            return
+        end
+        request.waiting = nil
+        talent.name, talent.class = bot, className
+        MultiBot.timer.talent.elapsed = 0
+        MultiBot.auto.talent = true
+    end
+    MultiBot.TimerAfter(delay or 0.2, tryRefresh)
+end
+
 -- Whisper handler routed by central event dispatcher.
---------------------------------------------------------------
 function MultiBot.HandleSpecWhisper(msg, sender)
     if type(msg) ~= "string" or type(sender) ~= "string" then
         return
@@ -470,21 +537,11 @@ function MultiBot.HandleSpecWhisper(msg, sender)
         -- 2-bis) pending refresh
         ----------------------------------------------------------------
         if Spec.pendingRefresh and short(sender) == short(Spec.pendingRefresh) then
-            local unit = MultiBot.toUnit(sender)
+            local bot = short(sender)
+            local unit = MultiBot.toUnit(bot)
             if unit then
-                if not MultiBot.talent:IsShown() then
-                    local _, token = UnitClass(unit)
-                    MultiBot.talent.name  = sender
-                    MultiBot.talent.class = MultiBot.toClass(token)
-                end
-                MultiBot.TimerAfter(0.6, function()
-                    MultiBot.auto.talent = true
-                    InspectUnit(unit)
-                    if InspectFrame then HideUIPanel(InspectFrame) end
-                    MultiBot.TimerAfter(0.1, function()
-                        if MultiBot.talent:IsShown() then MultiBot.talent:Hide() end
-                    end)
-                end)
+                local _, token = UnitClass(unit)
+                if token then refreshSpecTalentInspection(bot, MultiBot.toClass(token), 0.6) end
             end
             Spec.pendingRefresh = nil
             Spec.busy           = false
@@ -708,34 +765,6 @@ local function applyDropdownPosition(frame, anchor, isEmbedded)
         frame:SetPoint("TOP", anchor, "BOTTOM", 0, -4)
     end
 end
-
-local function refreshSpecTalentInspection(bot, className)
-    local unit = MultiBot.toUnit(bot)
-    if not unit then
-        return
-    end
-
-    if not MultiBot.talent:IsShown() then
-        MultiBot.talent.name = bot
-        MultiBot.talent.class = className
-    end
-
-    MultiBot.TimerAfter(0.2, function()
-        MultiBot.auto.talent = true
-        InspectUnit(unit)
-
-        if InspectFrame then
-            HideUIPanel(InspectFrame)
-        end
-
-        MultiBot.TimerAfter(0.1, function()
-            if MultiBot.talent:IsShown() then
-                MultiBot.talent:Hide()
-            end
-        end)
-    end)
-end
-
 
 local function bindSpecSelection(button, spec, specIndex, build, tip, bot, className, currentBuild)
     if build == currentBuild then

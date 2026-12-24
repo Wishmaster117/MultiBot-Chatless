@@ -135,7 +135,7 @@ function MultiBot.InitializeCreatorUI(tLeft)
     creatorFrame.addButton("Inspect", 0, 300, "Interface\\AddOns\\MultiBot\\Icons\\filter_none.blp", MultiBot.L("tips.creator.inspect"))
         .doLeft = function()
             if UnitExists("target") and UnitIsPlayer("target") then
-                InspectUnit("target")
+                MultiBot.RequestUnitInspection("target")
                 return
             end
 

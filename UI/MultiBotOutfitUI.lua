@@ -205,122 +205,68 @@ local function syncOutfitButtonState(enabled, botName)
     end
 end
 
-local function ensureInspectUI()
-    if InspectFrame then
-        return true
-    end
+local ownedInspectFrame, ownedInspectGUID, ownedSession, ownedBot
+local hookedInspectFrame
 
-    if LoadAddOn then
-        pcall(LoadAddOn, "Blizzard_InspectUI")
-    end
-
-    return InspectFrame ~= nil
+local function releaseInspect()
+    ownedInspectFrame, ownedInspectGUID, ownedSession, ownedBot = nil, nil, nil, nil
 end
 
 local function openInspectForBot(botName)
-    if not botName or botName == "" or not MultiBot.toUnit then
-        return
-    end
-
     local unit = MultiBot.toUnit(botName)
-    if not unit or not UnitExists(unit) then
-        return
+    local previousFrame, previousGUID = ownedInspectFrame, ownedInspectGUID
+    local wasOwned = ownedSession and ownedSession == MultiBot.inspectWindowSession
+    if ownedBot ~= botName or not wasOwned then releaseInspect() end
+    if not unit or not UnitExists(unit) then return nil end
+    local wasOpen = InspectFrame and InspectFrame:IsShown()
+    if wasOpen then
+        local inspected = InspectFrame.unit
+        if not inspected or not UnitExists(inspected) then return nil end
+        if UnitIsUnit(inspected, unit) then return InspectFrame end
+        if not wasOwned or InspectFrame ~= previousFrame or UnitGUID(inspected) ~= previousGUID then return nil end
     end
+    local guid = MultiBot.RequestUnitInspection(unit)
+    local frame = InspectFrame
+    if not guid or not frame or not frame:IsShown() or not frame.unit
+        or UnitGUID(frame.unit) ~= guid then return nil end
 
-    if not ensureInspectUI() then
-        return
+    if frame ~= hookedInspectFrame then
+        frame:HookScript("OnHide", releaseInspect)
+        hookedInspectFrame = frame
     end
+    ownedInspectFrame, ownedInspectGUID = frame, guid
+    ownedSession, ownedBot = MultiBot.inspectWindowSession, botName
+    return frame
+end
 
-    InspectUnit(unit)
-
-    if InspectFrame and ShowUIPanel and not InspectFrame:IsShown() then
-        ShowUIPanel(InspectFrame)
+local function closeInspectForBot()
+    local frame, guid, session = ownedInspectFrame, ownedInspectGUID, ownedSession
+    releaseInspect()
+    if frame and session == MultiBot.inspectWindowSession and frame == InspectFrame and frame:IsShown() and frame.unit
+        and UnitGUID(frame.unit) == guid then
+        HideUIPanel(frame)
     end
 end
 
-local function closeInspectForBot(botName)
-    if not botName or botName == "" or not InspectFrame or not InspectFrame:IsShown() then
-        return
-    end
-
-    local inspectedName = nil
-    if InspectFrame.unit and UnitExists(InspectFrame.unit) then
-        inspectedName = UnitName(InspectFrame.unit)
-    end
-
-    if inspectedName and inspectedName ~= botName then
-        return
-    end
-
-    if HideUIPanel then
-        HideUIPanel(InspectFrame)
+local function placeOutfitsToRightOfInspect(frame)
+    local window = MultiBot.outfits and MultiBot.outfits.window
+    local outfitFrame = window and window.frame
+    if not outfitFrame then return end
+    if frame and frame:IsShown() then
+        outfitFrame:ClearAllPoints()
+        outfitFrame:SetPoint("TOPLEFT", frame, "TOPRIGHT", OUTFIT_INSPECT_GAP, 0)
     else
-        InspectFrame:Hide()
+        local _, anchor = outfitFrame:GetPoint(1)
+        if anchor and anchor == InspectFrame then
+            outfitFrame:ClearAllPoints()
+            outfitFrame:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+        end
     end
-end
-
-local function placeOutfitsToRightOfInspect()
-    local outfitFrame =
-        MultiBot.outfits
-        and MultiBot.outfits.window
-        and MultiBot.outfits.window.frame
-        or nil
-
-    if not outfitFrame or not ensureInspectUI() or not InspectFrame then
-        return
-    end
-
-    outfitFrame:ClearAllPoints()
-    outfitFrame:SetPoint("TOPLEFT", InspectFrame, "TOPRIGHT", OUTFIT_INSPECT_GAP, 0)
 end
 
 local function getUnitWaitButton(botName)
     local units = getUnitsRoot()
     return units and units.buttons and units.buttons[botName] or nil
-end
-
-local function getUnitFromBot(botName)
-    if not botName or botName == "" or not MultiBot.toUnit then
-        return nil
-    end
-    return MultiBot.toUnit(botName)
-end
-
-local function getEquipLinkForSlot(unit, slot)
-    if not unit or unit == "" then
-        return nil
-    end
-    local ok, link = pcall(GetInventoryItemLink, unit, slot)
-    if not ok then
-        return nil
-    end
-    return link
-end
-
-local function botHasTwoHandEquipped(botName)
-    local unit = getUnitFromBot(botName)
-    if not unit then
-        return nil
-    end
-
-    if InspectUnit then
-        pcall(InspectUnit, unit)
-    else
-        if LoadAddOn then pcall(LoadAddOn, "Blizzard_InspectUI") end
-        if InspectUnit then pcall(InspectUnit, unit) end
-    end
-
-    local mainLink = getEquipLinkForSlot(unit, INV_SLOT_MAINHAND)
-    if not mainLink then
-        return nil
-    end
-
-    pcall(GetItemInfo, mainLink)
-    local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(mainLink)
-    if equipLoc == "INVTYPE_2HWEAPON" then
-        return true
-    end
-    return false
 end
 
 function MultiBot.SyncToolWindowButtons(activeBotName, activeKey)
@@ -609,6 +555,7 @@ local function buildTargetWeaponProfile(itemLinks)
     for _, link in ipairs(itemLinks or {}) do
         local equipLoc = getItemEquipLoc(link)
 
+        if not equipLoc or equipLoc == "" then return nil end
         if isMainHandWeaponEquipLoc(equipLoc) or isOffHandEquipLoc(equipLoc) then
             profile.hasWeapons = true
         end
@@ -640,23 +587,17 @@ local function prewarmItemCache(items)
     end
 end
 
-local function shouldForceReplaceForWeaponSwap(entry)
-    if not entry or not entry.items then
-        return false
-    end
+local function shouldForceReplaceForWeaponSwap(entry, botName)
+    if not entry or not entry.items then return false end
+    local profile = buildTargetWeaponProfile(entry.items)
+    if not profile or not profile.hasWeapons then return false end
+    if profile.usesTwoHand or profile.needsOffhand then return true end
 
-    local targetProfile = buildTargetWeaponProfile(entry.items)
-    if targetProfile.usesTwoHand then return true end
-    if targetProfile.needsOffhand then return true end
-    if targetProfile.hasWeapons then
-        for _, link in ipairs(entry.items) do
-            if getItemEquipLoc(link) == nil then
-                return true
-            end
-        end
-    end
-
-    return false
+    -- An empty slot or a cache miss is not evidence of a two-handed weapon.
+    local unit = MultiBot.toUnit(botName)
+    if not unit or not UnitExists(unit) then return false end
+    local ok, link = pcall(GetInventoryItemLink, unit, INV_SLOT_MAINHAND)
+    return ok and isTwoHandEquipLoc(getItemEquipLoc(link))
 end
 
 function OutfitUI:SetStatus(message)
@@ -1205,21 +1146,6 @@ function OutfitUI:RunCommand(commandSuffix, statusText, persist, wasCreate)
         return false
     end
 
-    local isEquipCmd = false
-    if type(commandSuffix) == "string" and string.match(commandSuffix, "%s+equip%s*$") then
-        isEquipCmd = true
-    end
-
-    if isEquipCmd then
-        local twoHand = botHasTwoHandEquipped(botName)
-        if twoHand == true or twoHand == nil then
-            commandSuffix = string.gsub(commandSuffix, "%s*equip%s*$", " replace")
-            statusText = outfitL("equip_auto_replace")
-
-            -- print("OutfitUI DEBUG: forced replace, commandSuffix='" .. tostring(commandSuffix) .. "'")
-        end
-    end
-
     if type(commandSuffix) == "string" then
         commandSuffix = string.gsub(commandSuffix, "%s+", " ")
         commandSuffix = trim(commandSuffix)
@@ -1309,7 +1235,7 @@ function OutfitUI:EquipSelected(replaceCurrent)
 
     local forceReplace = false
     if not replaceCurrent then
-        forceReplace = shouldForceReplaceForWeaponSwap(selected)
+        forceReplace = shouldForceReplaceForWeaponSwap(selected, self.botName)
     end
 
     if replaceCurrent or forceReplace then
@@ -1381,7 +1307,7 @@ function MultiBot.InitializeOutfitFrame()
 
     window.frame:HookScript("OnHide", function()
         syncOutfitButtonState(false)
-        closeInspectForBot(MultiBot.outfits and MultiBot.outfits.name or nil)
+        closeInspectForBot()
         MultiBot.SyncToolWindowButtons(nil, nil)
     end)
 
@@ -1551,6 +1477,7 @@ function MultiBot.InitializeOutfitFrame()
     end
 
     function outfits:setBotName(botName)
+        if ownedBot ~= botName then releaseInspect() end
         self.name = botName or ""
         if self.window and self.window.SetTitle then
             self.window:SetTitle(getWindowTitle(self.name))
@@ -1597,15 +1524,14 @@ function MultiBot.OpenBotOutfits(botName, sourceButton)
     end
 
     if outfits:IsVisible() and outfits.name == botName then
-        closeInspectForBot(botName)
         outfits:Hide()
         return true
     end
 
-    openInspectForBot(botName)
+    local inspectFrame = openInspectForBot(botName)
     outfits:setBotName(botName)
     outfits:Show()
-    placeOutfitsToRightOfInspect()
+    placeOutfitsToRightOfInspect(inspectFrame)
 
     if sourceButton and sourceButton.setEnable then
         sourceButton.setEnable()

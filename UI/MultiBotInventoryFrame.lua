@@ -1407,33 +1407,24 @@ local function openInventoryWindow()
 end
 
 local function openInspectForInventoryBot(botName)
-    if not botName or botName == "" then
-        return false
+    local unit = MultiBot.toUnit and MultiBot.toUnit(botName)
+    -- Small raids can include players outside our party subgroup.
+    if not unit then
+        local size = GetNumRaidMembers()
+        if size <= 5 then
+            for index = 1, size do
+                local raidUnit = "raid" .. index
+                if UnitName(raidUnit) == botName then
+                    unit = raidUnit
+                    break
+                end
+            end
+        end
     end
-
-    if not MultiBot.toUnit then
-        return false
-    end
-
-    local unit = MultiBot.toUnit(botName)
-    if not unit or not UnitExists(unit) or not CanInspect or not CanInspect(unit, true) then
-        return false
-    end
-
-    if not InspectFrame and LoadAddOn then
-        pcall(LoadAddOn, "Blizzard_InspectUI")
-    end
-
-    if not InspectUnit then
-        return false
-    end
-
-    InspectUnit(unit)
-
-    return true
+    return MultiBot.RequestUnitInspection(unit)
 end
 
-local function prepareInventoryForBot(botName)
+local function prepareInventoryForBot(botName, refreshOnly)
     if not botName or botName == "" then
         return false
     end
@@ -1444,7 +1435,7 @@ local function prepareInventoryForBot(botName)
     disableOtherInventoryButtons(botName)
     setInventoryBotName(botName)
     openInventoryWindow()
-    openInspectForInventoryBot(botName)
+    if not refreshOnly then openInspectForInventoryBot(botName) end
 
     if inventory and previousBotName ~= botName then
         inventory.pendingLootBot = nil
@@ -2831,7 +2822,7 @@ function MultiBot.InitializeInventoryFrame()
                 return false
             end
 
-            return prepareInventoryForBot(targetBotName)
+            return prepareInventoryForBot(targetBotName, true)
         end
 
         if type(delay) == "number" and delay > 0 then
