@@ -2385,14 +2385,21 @@ end
 local function PrepareRowSelection(row, candidates)
     row.candidates = candidates or {}
     local choice = session.choices[row.key]
-    local pick
+    local recommended
     for _, candidate in ipairs(row.candidates) do
-        if (choice and candidate.name == choice) or (not choice and candidate.recommend) then
-            pick = candidate
-            break
+        if choice and candidate.name == choice then
+            ApplyCandidateSelection(row, candidate)
+            return
+        end
+        if not recommended and candidate.recommend then
+            recommended = candidate
+            if not choice then break end
         end
     end
-    ApplyCandidateSelection(row, pick)
+    if choice then
+        session.choices[row.key] = nil
+    end
+    ApplyCandidateSelection(row, recommended)
 end
 
 CloseAllDropdowns = function()
