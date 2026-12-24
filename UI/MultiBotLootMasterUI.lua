@@ -2077,6 +2077,31 @@ local function ClearRows(frame)
     end
 end
 
+local function CanUseLootSelection(slot, candidateIndex, candidateName, key, displayedScores)
+    if not IsPlayerMasterLooter() then
+        AddSystemMessage(MBLocal("lootmaster.error.not_master", "You are not the master looter."))
+        return false
+    end
+    if session.pending[slot] then return false end
+    -- Each completed reply owns a distinct score table, even for identical items and scores.
+    if displayedScores and session.choices[key] ~= candidateName then
+        local advice = session.advice[slot]
+        if not advice or advice.scores ~= displayedScores or not advice.expires or advice.expires <= GetTime() then
+            CloseAllDropdowns()
+            QueueRefresh(0)
+            return false
+        end
+    end
+    if not key or key ~= GetLootSlotHideKey(slot) or not IsLootSlotRelevant(slot) or
+        not candidateIndex or not candidateName or GetCandidateName(candidateIndex) ~= candidateName then
+        AddSystemMessage(MBLocal("lootmaster.error.invalid_candidate", "Invalid loot candidate."))
+        CloseAllDropdowns()
+        QueueRefresh(0)
+        return false
+    end
+    return true
+end
+
 local function AcquireRow(frame, index)
     frame.rows[index] = frame.rows[index] or CreateFrame("Frame", nil, frame.content)
 
@@ -2275,7 +2300,11 @@ local function AcquireRow(frame, index)
         row.assignButton:SetScript("OnEnter", function(self)
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:AddLine(MBLocal("lootmaster.assign", "Assign"), 1, 1, 1)
-            GameTooltip:AddLine(MBLocal("lootmaster.preference_hint", "Right-click: remember. Shift-right-click: forget."), 0.6, 1, 0.6)
+            if self.ownerRow and self.ownerRow.selectedCandidate then
+                GameTooltip:AddLine(MBLocal("lootmaster.preference_hint", "Right-click: remember. Shift-right-click: forget."), 0.6, 1, 0.6)
+            else
+                GameTooltip:AddLine(MBLocal("lootmaster.select_bot", "Select a bot"), 1, 0.8, 0)
+            end
             GameTooltip:Show()
         end)
         row.assignButton:SetScript("OnLeave", function()
@@ -2284,16 +2313,19 @@ local function AcquireRow(frame, index)
         row.assignButton:SetScript("OnClick", function(self, mouseButton)
             local ownerRow = self.ownerRow
 
-            if not ownerRow or not ownerRow.slot or not ownerRow.selectedCandidateIndex then
-                AddSystemMessage(MBLocal("lootmaster.error.invalid_candidate", "Invalid loot candidate."))
+            local selected = ownerRow and ownerRow.selectedCandidate
+            if not selected or not ownerRow.slot then
+                AddSystemMessage(MBLocal("lootmaster.select_bot", "Select a bot"))
                 return
             end
 
             if mouseButton == "RightButton" then
+                if not CanUseLootSelection(ownerRow.slot, selected.index, selected.name,
+                    ownerRow.key, selected.adviceScores) then return end
                 if IsShiftKeyDown and IsShiftKeyDown() then
                     ClearLootPreference(ownerRow.slot)
                 else
-                    SaveLootPreference(ownerRow.slot, ownerRow.selectedCandidate)
+                    SaveLootPreference(ownerRow.slot, selected)
                 end
 
                 if LootMasterUI.frame and LootMasterUI.frame:IsShown() then
@@ -2303,8 +2335,6 @@ local function AcquireRow(frame, index)
                 return
             end
 
-            local selected = ownerRow.selectedCandidate
-            if not selected then return end
             AssignLoot(ownerRow.slot, selected.index, selected.name, ownerRow.key, selected.adviceScores)
         end)
 
@@ -2384,26 +2414,7 @@ local function UpdateRowCandidateControls(row, candidates)
 end
 
 AssignLoot = function(slot, candidateIndex, candidateName, key, displayedScores)
-    if not IsPlayerMasterLooter() then
-        AddSystemMessage(MBLocal("lootmaster.error.not_master", "You are not the master looter."))
-        return
-    end
-    if session.pending[slot] then return end
-    -- Each completed reply owns a distinct score table, even for identical items and scores.
-    if displayedScores and session.choices[key] ~= candidateName then
-        local advice = session.advice[slot]
-        if not advice or advice.scores ~= displayedScores or not advice.expires or advice.expires <= GetTime() then
-            CloseAllDropdowns()
-            QueueRefresh(0)
-            return
-        end
-    end
-    if not key or key ~= GetLootSlotHideKey(slot) or not IsLootSlotRelevant(slot) or
-        not candidateIndex or not candidateName or GetCandidateName(candidateIndex) ~= candidateName then
-        AddSystemMessage(MBLocal("lootmaster.error.invalid_candidate", "Invalid loot candidate."))
-        QueueRefresh(0)
-        return
-    end
+    if not CanUseLootSelection(slot, candidateIndex, candidateName, key, displayedScores) then return end
     session.late[slot] = nil
     session.pending[slot] = { key = key, text = SafeItemText(slot), name = candidateName, deadline = GetTime() + 3 }
     QueueRefresh(0.05)
