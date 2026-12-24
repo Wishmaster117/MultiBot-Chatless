@@ -168,7 +168,7 @@ local function buildLegacyOptionsContent(panel)
   scrollFrame:SetScrollChild(scrollChild)
 
   local minimapConfig = MultiBot.GetMinimapConfig and MultiBot.GetMinimapConfig() or { hide = false }
-  local mainBarMoveLocked = MultiBot.GetMainBarMoveLocked and MultiBot.GetMainBarMoveLocked() or true
+  local mainBarMoveLocked = not MultiBot.GetMainBarMoveLocked or MultiBot.GetMainBarMoveLocked() ~= false
   local disableAutoCollapse = MultiBot.GetDisableAutoCollapse and MultiBot.GetDisableAutoCollapse() or false
   local mainBarAutoHideEnabled = MultiBot.GetMainBarAutoHideEnabled and MultiBot.GetMainBarAutoHideEnabled() or false
   local mainBarAutoHideDelay = MultiBot.GetMainBarAutoHideDelay and MultiBot.GetMainBarAutoHideDelay() or 60
@@ -646,7 +646,7 @@ function MultiBot.BuildOptionsPanel()
 
     local function buildLayoutTab(tabGroup)
       local scroll = addTabScroll(tabGroup)
-      local mainBarMoveLocked = MultiBot.GetMainBarMoveLocked and MultiBot.GetMainBarMoveLocked() or true
+      local mainBarMoveLocked = not MultiBot.GetMainBarMoveLocked or MultiBot.GetMainBarMoveLocked() ~= false
       local disableAutoCollapse = MultiBot.GetDisableAutoCollapse and MultiBot.GetDisableAutoCollapse() or false
       local mainBarAutoHideEnabled = MultiBot.GetMainBarAutoHideEnabled and MultiBot.GetMainBarAutoHideEnabled() or false
       local mainBarAutoHideDelay = MultiBot.GetMainBarAutoHideDelay and MultiBot.GetMainBarAutoHideDelay() or 60
