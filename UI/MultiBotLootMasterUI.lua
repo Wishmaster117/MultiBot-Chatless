@@ -13,7 +13,6 @@ if not L then
 end
 
 local LootMasterUI = {}
-local recentLootByCandidate = {}
 local lootHistory = {}
 
 local FRAME_WIDTH = 492
@@ -23,7 +22,6 @@ local ITEM_VIEW_HEIGHT = 268
 local DROPDOWN_WIDTH = 220
 local CANDIDATES_PER_COLUMN = 20
 local MAX_MASTER_LOOT_CANDIDATES = 40
-local RECENT_LOOT_PENALTY_SECONDS = 120
 local LOOT_HISTORY_LINE_HEIGHT = 14
 local LOOT_HISTORY_HEIGHT = 96
 local LOOT_PREFERENCE_BONUS = 18
@@ -1186,11 +1184,6 @@ local function GetCandidateStatScoreCap(candidate, flags)
     return rule.badPrimaryCap or 49
 end
 
-local function CandidateHadRecentLoot(candidate)
-    local key = NormalizeName(candidate and candidate.name)
-    return key and recentLootByCandidate[key] ~= nil
-end
-
 local function ScoreCandidateForItem(candidate, profile)
     local classFile = candidate.classFile or candidate.classToken
     local score = 45
@@ -1234,10 +1227,6 @@ local function ScoreCandidateForItem(candidate, profile)
     if hasKnownStats then
         score = score + GetRoleStatScore(candidate.lootRole, flags)
         score = score + GetCandidateStatScore(candidate, flags)
-    end
-
-    if CandidateHadRecentLoot(candidate) then
-        score = score - 15
     end
 
     candidate.lootScoreCap = GetCandidateStatScoreCap(candidate, flags)
@@ -1708,6 +1697,7 @@ local function BuildCandidateList(slot, unitClasses)
     local itemProfile = BuildLootItemProfile(slot)
     local gear = itemProfile.equipLoc ~= ""
     local scores = gear and getAdvice(slot, itemProfile)
+    local preferred = scores and NormalizeName(GetPreferredLootCandidate(itemProfile))
 
     for index = 1, limit do
         local name = GetCandidateName(index)
@@ -1740,17 +1730,21 @@ local function BuildCandidateList(slot, unitClasses)
                 candidate.recommend = false
             elseif gear then
                 candidate.lootRole = GetCandidateRole(candidate)
-                candidate.lootPreference = NormalizeName(GetPreferredLootCandidate(itemProfile)) == NormalizeName(name)
                 local score = scores and scores[name]
                 candidate.advice = score
                 candidate.lootScore = score and score > 0 and score or nil
                 candidate.recommend = candidate.lootScore ~= nil
+                -- Preferences affect ordering only. Keep the actual upgrade percentage for display.
+                candidate.lootPreference = candidate.recommend and preferred == NormalizeName(name)
+                if candidate.lootPreference then
+                    candidate.rankScore = score + LOOT_PREFERENCE_BONUS
+                end
             else
                 ScoreCandidateForItem(candidate, itemProfile)
                 ApplyLootPreferenceScore(candidate, itemProfile)
-                candidate.recommend = candidate.lootProfessionMatch == true or
-                    (candidate.lootPreference and candidate.lootProfessionMatch ~= false)
+                candidate.recommend = candidate.lootProfessionMatch ~= false
             end
+            candidate.rankScore = candidate.rankScore or candidate.lootScore or 0
             candidates[#candidates + 1] = candidate
         end
     end
@@ -1759,7 +1753,7 @@ local function BuildCandidateList(slot, unitClasses)
     local classBest = {}
     for _, candidate in ipairs(candidates) do
         local class = candidate.classFile or ""
-        classBest[class] = math.max(classBest[class] or 0, candidate.lootScore or 0)
+        classBest[class] = math.max(classBest[class] or 0, candidate.rankScore)
     end
 
     table.sort(candidates, function(left, right)
@@ -1770,13 +1764,13 @@ local function BuildCandidateList(slot, unitClasses)
             end
             return classBest[leftClass] > classBest[rightClass]
         end
-        if (left.lootScore or 0) == (right.lootScore or 0) then
+        if left.rankScore == right.rankScore then
             if (not not left.lootPreference) ~= (not not right.lootPreference) then
                 return not not left.lootPreference
             end
             return tostring(left.name or "") < tostring(right.name or "")
         end
-        return (left.lootScore or 0) > (right.lootScore or 0)
+        return left.rankScore > right.rankScore
     end)
 
     return candidates
@@ -1931,23 +1925,6 @@ local function GetLootSlotHideKey(slot)
     end
 
     return nil
-end
-
-local function PruneAssignedLootKeys()
-    local now = GetTime and GetTime() or time() or 0
-
-    for name, expiresAt in pairs(recentLootByCandidate) do
-        if (tonumber(expiresAt) or 0) <= now then
-            recentLootByCandidate[name] = nil
-        end
-    end
-end
-
-local function MarkCandidateRecentLoot(candidateName)
-    local key = NormalizeName(candidateName)
-    if key and key ~= "" then
-        recentLootByCandidate[key] = (GetTime and GetTime() or time() or 0) + RECENT_LOOT_PENALTY_SECONDS
-    end
 end
 
 local function IsLootSlotAssignedLocally(slot)
@@ -2443,7 +2420,6 @@ function LootMasterUI:Refresh()
     local rowIndex = 1
     local totalCandidates = 0
 
-    PruneAssignedLootKeys()
     CloseAllDropdowns()
     ClearRows(frame)
     UpdateLootMasterTitle(frame)
@@ -2665,7 +2641,6 @@ eventFrame:SetScript("OnEvent", function(_, event, ...)
         if p and p.deadline + 7 > GetTime() then
             -- Slot removal confirms consumption, not the identity of the receiver.
             AddLootHistory(p.text, p.name .. " (?)")
-            MarkCandidateRecentLoot(p.name)
         end
         if slot then
             session.late[slot] = nil
