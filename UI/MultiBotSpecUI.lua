@@ -437,6 +437,18 @@ local function getSpecDropdownCharacterKey()
 end
 
 
+-- One hook per frame. Read the current request so old selections are not retained.
+local watchedInspections = setmetatable({}, { __mode = "k" })
+local function resumeAfterInspectHide(frame)
+    local talent = MultiBot.talent
+    local request = talent and talent.inspectionRequest
+    if not request or request.blockedFrame ~= frame then return end
+    local resume = request.resume
+    request.blockedFrame, request.resume = nil, nil
+    -- Wait until Blizzard has finished clearing its inspection data.
+    MultiBot.TimerAfter(0.1, resume)
+end
+
 local function refreshSpecTalentInspection(bot, className, delay)
     local talent = MultiBot.talent
     if not talent then return end
@@ -464,10 +476,23 @@ local function refreshSpecTalentInspection(bot, className, delay)
         end
         local inspected, reason = MultiBot.RequestUnitInspection(current, true)
         if talent.inspectionRequest ~= request then return end
-        if reason == "busy" and remaining > 0 then
-            remaining = remaining - 1
-            MultiBot.TimerAfter(0.5, tryRefresh)
-            return
+        if reason == "busy" then
+            -- Detect quick retargets even if the frame stays visible.
+            if remaining > 0 then
+                remaining = remaining - 1
+                MultiBot.TimerAfter(0.5, tryRefresh)
+                return
+            end
+            -- Stop polling, but keep this refresh until the other inspection closes.
+            local frame = InspectFrame
+            if frame and frame.HookScript then
+                if not watchedInspections[frame] then
+                    frame:HookScript("OnHide", resumeAfterInspectHide)
+                    watchedInspections[frame] = true
+                end
+                request.blockedFrame, request.resume = frame, tryRefresh
+                return
+            end
         end
         if inspected ~= guid then
             talent.cancelInspection(request)
