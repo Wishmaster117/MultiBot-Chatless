@@ -637,12 +637,20 @@ MultiBot.addEvery = function(pFrame, pCombat, pNormal)
 	.doLeft = function(pButton)
 		if(pButton.state) then
 			pButton.setDisable()
+			MultiBot.auto.talent = false
+			MultiBot.talent.inspectionRequest = nil
 			MultiBot.talent:Hide()
-		elseif(UnitLevel(MultiBot.toUnit(pButton.getName())) < 10) then
+			return
+		end
+		local unit = MultiBot.toUnit(pButton.getName())
+		if not unit or not UnitExists(unit) then return end
+		if(UnitLevel(unit) < 10) then
 			SendChatMessage(MultiBot.L("info.talent.Level"), "SAY")
-		elseif(CheckInteractDistance(MultiBot.toUnit(pButton.getName()), 1) == nil) then
+		elseif(CheckInteractDistance(unit, 1) == nil) then
 			SendChatMessage(MultiBot.L("info.talent.OutOfRange"), "SAY")
 		else
+			local guid = MultiBot.RequestUnitInspection(unit)
+			if not guid then return end
 			MultiBot.talent:Hide()
 			MultiBot.talent.doClear()
 
@@ -658,7 +666,8 @@ MultiBot.addEvery = function(pFrame, pCombat, pNormal)
 				end
 			end
 
-			InspectUnit(MultiBot.toUnit(pButton.getName()))
+			MultiBot.talent.inspectionRequest = { guid = guid }
+			MultiBot.timer.talent.elapsed = 0
 			pButton.setEnable()
 
 			MultiBot.talent.name = pButton.getName()

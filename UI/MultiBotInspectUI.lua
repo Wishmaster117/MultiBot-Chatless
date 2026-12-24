@@ -2,6 +2,27 @@ if not MultiBot then
     return
 end
 
+-- Keep the optional inspection separate from the caller's primary action.
+function MultiBot.RequestUnitInspection(unit, dataOnly)
+    if not unit or not UnitExists(unit) or not UnitIsPlayer(unit) then return false end
+    if type(CanInspect) ~= "function" then return false end
+    local checked, allowed = pcall(CanInspect, unit, true)
+    if not checked or not allowed then return false end
+    local guid = UnitGUID(unit)
+    if not guid then return false end
+
+    local inspect = InspectUnit
+    if dataOnly then
+        if InspectFrame and InspectFrame:IsShown() then return false end
+        inspect = _G.NotifyInspect
+    end
+    if type(inspect) ~= "function" then return false end
+    local ok, result = pcall(inspect, unit)
+    if not ok or result == false or UnitGUID(unit) ~= guid then return false end
+    MultiBot.lastInspectionGUID = guid
+    return guid
+end
+
 local EQUIPMENT_SLOT_BY_NAME = {
     HeadSlot = 1,
     NeckSlot = 2,
@@ -52,7 +73,7 @@ local function getInspectedBotName()
         return UnitName(inspectUnit)
     end
 
-    return UnitName("target")
+    return nil
 end
 
 local function canUnequipInspectedBot(botName)
@@ -172,6 +193,7 @@ local function onInspectSlotClick(self, mouseButton)
     local botName = getInspectedBotName()
 
     -- MB_CRAFT_RECIPE_TARGET_V1_INSPECT_BEGIN
+    if not botName then return end
     if mouseButton == "LeftButton" then
         local itemLink = getSlotItemLink(self)
         local inspectSlotId = getInspectSlotId(self)

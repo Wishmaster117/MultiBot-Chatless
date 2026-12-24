@@ -437,9 +437,31 @@ local function getSpecDropdownCharacterKey()
 end
 
 
---------------------------------------------------------------
+local refreshSerial = 0
+local function refreshSpecTalentInspection(bot, className, delay)
+    refreshSerial = refreshSerial + 1
+    local serial = refreshSerial
+    local unit = MultiBot.toUnit(bot)
+    local guid = unit and UnitGUID(unit)
+    if not guid then return end
+
+    local previousGUID = MultiBot.lastInspectionGUID
+    MultiBot.TimerAfter(delay or 0.2, function()
+        if previousGUID ~= MultiBot.lastInspectionGUID then return end
+        if serial ~= refreshSerial or MultiBot.auto.talent then return end
+        local current = MultiBot.toUnit(bot)
+        if not current or UnitGUID(current) ~= guid then return end
+        local talent = MultiBot.talent
+        if not talent or (talent:IsShown() and talent.name ~= bot) then return end
+        if MultiBot.RequestUnitInspection(current, true) ~= guid then return end
+        talent.name, talent.class = bot, className
+        talent.inspectionRequest = { guid = guid }
+        MultiBot.timer.talent.elapsed = 0
+        MultiBot.auto.talent = true
+    end)
+end
+
 -- Whisper handler routed by central event dispatcher.
---------------------------------------------------------------
 function MultiBot.HandleSpecWhisper(msg, sender)
     if type(msg) ~= "string" or type(sender) ~= "string" then
         return
@@ -470,21 +492,11 @@ function MultiBot.HandleSpecWhisper(msg, sender)
         -- 2-bis) pending refresh
         ----------------------------------------------------------------
         if Spec.pendingRefresh and short(sender) == short(Spec.pendingRefresh) then
-            local unit = MultiBot.toUnit(sender)
+            local bot = short(sender)
+            local unit = MultiBot.toUnit(bot)
             if unit then
-                if not MultiBot.talent:IsShown() then
-                    local _, token = UnitClass(unit)
-                    MultiBot.talent.name  = sender
-                    MultiBot.talent.class = MultiBot.toClass(token)
-                end
-                MultiBot.TimerAfter(0.6, function()
-                    MultiBot.auto.talent = true
-                    InspectUnit(unit)
-                    if InspectFrame then HideUIPanel(InspectFrame) end
-                    MultiBot.TimerAfter(0.1, function()
-                        if MultiBot.talent:IsShown() then MultiBot.talent:Hide() end
-                    end)
-                end)
+                local _, token = UnitClass(unit)
+                if token then refreshSpecTalentInspection(bot, MultiBot.toClass(token), 0.6) end
             end
             Spec.pendingRefresh = nil
             Spec.busy           = false
@@ -708,34 +720,6 @@ local function applyDropdownPosition(frame, anchor, isEmbedded)
         frame:SetPoint("TOP", anchor, "BOTTOM", 0, -4)
     end
 end
-
-local function refreshSpecTalentInspection(bot, className)
-    local unit = MultiBot.toUnit(bot)
-    if not unit then
-        return
-    end
-
-    if not MultiBot.talent:IsShown() then
-        MultiBot.talent.name = bot
-        MultiBot.talent.class = className
-    end
-
-    MultiBot.TimerAfter(0.2, function()
-        MultiBot.auto.talent = true
-        InspectUnit(unit)
-
-        if InspectFrame then
-            HideUIPanel(InspectFrame)
-        end
-
-        MultiBot.TimerAfter(0.1, function()
-            if MultiBot.talent:IsShown() then
-                MultiBot.talent:Hide()
-            end
-        end)
-    end)
-end
-
 
 local function bindSpecSelection(button, spec, specIndex, build, tip, bot, className, currentBuild)
     if build == currentBuild then

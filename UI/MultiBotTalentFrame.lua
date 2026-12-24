@@ -2259,9 +2259,28 @@ function MultiBot.InitializeTalentFrameModule()
     end
 
     MultiBot.talent.setTalents = function()
+        local talent = MultiBot.talent
+        local request = talent.inspectionRequest
+        local guid = request and request.guid
+        if guid then
+            local unit = MultiBot.toUnit(talent.name)
+            if not unit or UnitGUID(unit) ~= guid or MultiBot.lastInspectionGUID ~= guid then return end
+            if InspectFrame and InspectFrame:IsShown() and InspectFrame.unit
+                and UnitGUID(InspectFrame.unit) ~= guid then return end
+        end
         MultiBot.talent.__talentsTabApplyMode = nil
         MultiBot.talent.__talentsApplyPending = false
-        MultiBot.talent.renderTalentBuild(MultiBot.talent.getTalentsBuildOptions())
+        local options = talent.getTalentsBuildOptions()
+        if request then
+            -- Do not let a delayed retry build a different bot's talents.
+            local maxRetries = 20
+            options.retryAction = function()
+                if talent.inspectionRequest ~= request then return end
+                request.retries = (request.retries or 0) + 1
+                if request.retries <= maxRetries then talent.setTalents() end
+            end
+        end
+        if talent.renderTalentBuild(options) and request then request.retries = 0 end
     end
 
     function MultiBot.talent.updateTalentArrowState(tTab, tArrow)
