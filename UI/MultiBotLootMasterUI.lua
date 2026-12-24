@@ -1732,6 +1732,7 @@ local function BuildCandidateList(slot, unitClasses)
                 candidate.lootRole = GetCandidateRole(candidate)
                 local score = scores and scores[name]
                 candidate.advice = score
+                candidate.adviceScores = scores
                 candidate.lootScore = score and score > 0 and score or nil
                 candidate.recommend = candidate.lootScore ~= nil
                 -- Preferences affect ordering only. Keep the actual upgrade percentage for display.
@@ -2302,7 +2303,9 @@ local function AcquireRow(frame, index)
                 return
             end
 
-            AssignLoot(ownerRow.slot, ownerRow.selectedCandidateIndex, ownerRow.selectedCandidateName, ownerRow.key)
+            local selected = ownerRow.selectedCandidate
+            if not selected then return end
+            AssignLoot(ownerRow.slot, selected.index, selected.name, ownerRow.key, selected.adviceScores)
         end)
 
         row.assignButton.ownerRow = row
@@ -2380,16 +2383,20 @@ local function UpdateRowCandidateControls(row, candidates)
     end
 end
 
-AssignLoot = function(slot, candidateIndex, candidateName, key)
+AssignLoot = function(slot, candidateIndex, candidateName, key, displayedScores)
     if not IsPlayerMasterLooter() then
         AddSystemMessage(MBLocal("lootmaster.error.not_master", "You are not the master looter."))
         return
     end
     if session.pending[slot] then return end
-    local advice = session.advice[slot]
-    if advice and advice.expires and advice.expires <= GetTime() and not session.choices[key] then
-        QueueRefresh(0)
-        return
+    -- Each completed reply owns a distinct score table, even for identical items and scores.
+    if displayedScores and session.choices[key] ~= candidateName then
+        local advice = session.advice[slot]
+        if not advice or advice.scores ~= displayedScores or not advice.expires or advice.expires <= GetTime() then
+            CloseAllDropdowns()
+            QueueRefresh(0)
+            return
+        end
     end
     if not key or key ~= GetLootSlotHideKey(slot) or not IsLootSlotRelevant(slot) or
         not candidateIndex or not candidateName or GetCandidateName(candidateIndex) ~= candidateName then
