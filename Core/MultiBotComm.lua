@@ -827,10 +827,13 @@ function Comm.Send(opcode, payload)
   end
 
   local channel = "WHISPER"
-  if type(GetNumRaidMembers) == "function" and GetNumRaidMembers() and GetNumRaidMembers() > 0 then
-    channel = "RAID"
-  elseif type(GetNumPartyMembers) == "function" and GetNumPartyMembers() and GetNumPartyMembers() > 0 then
-    channel = "PARTY"
+  -- Gathering preferences belong to the sender, even in a party or raid.
+  if opcode ~= "GATHERING_PREFS_SET" then
+    if type(GetNumRaidMembers) == "function" and GetNumRaidMembers() and GetNumRaidMembers() > 0 then
+      channel = "RAID"
+    elseif type(GetNumPartyMembers) == "function" and GetNumPartyMembers() and GetNumPartyMembers() > 0 then
+      channel = "PARTY"
+    end
   end
 
   local message = buildMessage(opcode, payload)

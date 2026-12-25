@@ -161,6 +161,7 @@ local zoneNames = {
     [490] = { "Un'Goro Crater", "Cratère d'Un'Goro", "Krater von Un'Goro", "Cráter de Un'Goro", "Кратер Ун'Горо", "운고로 분화구", "安戈洛环形山" },
     [493] = { "Moonglade", "Reflet-de-Lune", "Mondlichtung", "Claro de la Luna", "Лунная поляна", "달의 숲", "月光林地" },
     [495] = { "Howling Fjord", "Fjord Hurlant", "Der heulende Fjord", "Fiordo Aquilonal", "Ревущий фьорд", "울부짖는 협만", "嚎风峡湾" },
+    [616] = { "Hyjal", "Hyjal", "Hyjal", "Hyjal", "Хиджал", "하이잘", "海加尔山" },
     [618] = { "Winterspring", "Berceau-de-l'Hiver", "Winterquell", "Cuna del Invierno", "Зимние Ключи", "여명의 설원", "冬泉谷" },
     [1377] = { "Silithus", "Silithus", "Silithus", "Silithus", "Силитус", "실리더스", "希利苏斯" },
     [1497] = { "Undercity", "Undercity", "Unterstadt", "Entrañas", "Подгород", "언더시티", "幽暗城" },
@@ -190,18 +191,31 @@ local zoneNames = {
     [4080] = { "Isle of Quel'Danas", "Île de Quel'Danas", "Insel von Quel'Danas", "Isla de Quel'Danas", "Остров Кель'Данас", "쿠엘다나스 섬", "奎尔丹纳斯岛" },
     [4197] = { "Wintergrasp", "Joug-d'hiver", "Tausendwintersee", "Conquista del Invierno", "Озеро Ледяных Оков", "겨울손아귀 호수", "冬拥湖" },
     [4298] = { "Plaguelands: The Scarlet Enclave", "Maleterres : l'enclave Écarlate", "Pestländer: Die Scharlachrote Enklave", "Tierras de la Peste: El Enclave Escarlata", "Чумные земли: Анклав Алого ордена", "동부 역병지대: 붉은십자군 초소", "东瘟疫之地：血色领地" },
+    [4395] = { "Dalaran", "Dalaran", "Dalaran", "Dalaran", "Даларан", "달라란", "达拉然" },
     [4742] = { "Hrothgar's Landing", "Accostage de Hrothgar", "Hrothgars Landestelle", "Desembarco de Hrothgar", "Лагерь Хротгара", "흐로스가르 상륙지", "洛斯加尔登陆点" },
 }
 
-local function waypoint(area, zone, x, y, label)
+-- Prefer the AreaTable ID. TomTom needs a unique index from this client,
+-- not the map ID or the position in another locale's zone list.
+local function localizedZone(area, zone)
     local names = zoneNames[area]
-    if names and zone == names[1] then
-        zone = names[zoneColumn[GetLocale()]] or zone
+    if names then return names[zoneColumn[GetLocale()]] end
+    -- Optional translations for additional zones on customized clients.
+    local stub = _G.LibStub
+    if stub and type(stub.GetLibrary) == "function" then
+        local lib = stub:GetLibrary("LibBabble-Zone-3.0", true)
+        if lib and type(lib.GetUnstrictLookupTable) == "function" then
+            return lib:GetUnstrictLookupTable()[zone]
+        end
     end
+end
+
+local function waypoint(area, zone, x, y, label)
+    local translated = localizedZone(area, zone)
     local continent, zoneIndex
     for c in ipairs({GetMapContinents()}) do
         for z, name in ipairs({GetMapZones(c)}) do
-            if name == zone then
+            if name == translated or name == zone then
                 if continent then return end
                 continent, zoneIndex = c, z
             end
