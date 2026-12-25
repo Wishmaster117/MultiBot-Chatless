@@ -13,6 +13,7 @@ local esESValues = {
   ["gathering.sound"] = "Sonido de aviso",
   ["gathering.unavailable"] = "Se necesita una conexión a un Bridge compatible.",
   ["gathering.off"] = "Los avisos están desactivados en este servidor.",
+  ["gathering.timeout"] = "El servidor no ha confirmado tus ajustes de avisos de recolección.",
   ["gathering.missing"] = "TomTom no está disponible.",
   ["gathering.alert"] = "%s ha encontrado %s a %d m al %s. %s",
   ["gathering.dir0"] = "norte",

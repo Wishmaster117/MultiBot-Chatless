@@ -13,6 +13,7 @@ local frFRValues = {
   ["gathering.sound"] = "Signal sonore",
   ["gathering.unavailable"] = "Connectez-vous à un Bridge compatible.",
   ["gathering.off"] = "Les alertes de récolte sont désactivées sur ce serveur.",
+  ["gathering.timeout"] = "Le serveur n’a pas confirmé vos réglages d’alertes de récolte.",
   ["gathering.missing"] = "TomTom est indisponible.",
   ["gathering.alert"] = "%s a repéré %s à %d mètres au %s. %s",
   ["gathering.dir0"] = "nord",

@@ -13,6 +13,7 @@ local deDEValues = {
   ["gathering.sound"] = "Hinweiston",
   ["gathering.unavailable"] = "Eine Verbindung zur kompatiblen Bridge ist erforderlich.",
   ["gathering.off"] = "Sammelhinweise sind auf diesem Server deaktiviert.",
+  ["gathering.timeout"] = "Der Server hat die Einstellungen für Sammelhinweise nicht bestätigt.",
   ["gathering.missing"] = "TomTom ist nicht verfügbar.",
   ["gathering.alert"] = "%s hat %s entdeckt, %d Meter Richtung %s. %s",
   ["gathering.dir0"] = "Norden",

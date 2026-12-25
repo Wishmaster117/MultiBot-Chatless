@@ -52,8 +52,7 @@ local function sendPreferences(request)
             return sendPreferences(request)
         end
         pending = nil
-        MultiBot.Comm.ShowSystemMessage("[MultiBot] " .. MultiBot.L("gathering.menu")
-            .. " - " .. MultiBot.L("invSnapshot.timeout"))
+        show("timeout")
     end)
 end
 

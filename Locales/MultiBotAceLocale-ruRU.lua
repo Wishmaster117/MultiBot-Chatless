@@ -13,6 +13,7 @@ local ruRUValues = {
   ["gathering.sound"] = "Звуковой сигнал",
   ["gathering.unavailable"] = "Требуется подключение к совместимому Bridge.",
   ["gathering.off"] = "Оповещения отключены на сервере.",
+  ["gathering.timeout"] = "Сервер не подтвердил настройки оповещений о сборе ресурсов.",
   ["gathering.missing"] = "TomTom недоступен.",
   ["gathering.alert"] = "%s обнаружил ресурс «%s», %d м на %s. %s",
   ["gathering.dir0"] = "север",

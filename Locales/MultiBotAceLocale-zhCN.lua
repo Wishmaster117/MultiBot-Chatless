@@ -13,6 +13,7 @@ local zhCNValues = {
   ["gathering.sound"] = "提示音",
   ["gathering.unavailable"] = "需要连接兼容的 Bridge。",
   ["gathering.off"] = "此服务器已禁用采集提醒。",
+  ["gathering.timeout"] = "服务器未确认你的采集提醒设置。",
   ["gathering.missing"] = "TomTom 不可用。",
   ["gathering.alert"] = "%s 发现了%s，距离 %d 码，方向：%s。%s",
   ["gathering.dir0"] = "北",

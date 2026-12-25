@@ -13,6 +13,7 @@ local koKRValues = {
   ["gathering.sound"] = "알림음",
   ["gathering.unavailable"] = "호환되는 Bridge 연결이 필요합니다.",
   ["gathering.off"] = "서버에서 채집 알림이 꺼져 있습니다.",
+  ["gathering.timeout"] = "서버에서 채집 알림 설정을 확인하지 않았습니다.",
   ["gathering.missing"] = "TomTom을 사용할 수 없습니다.",
   ["gathering.alert"] = "%s 발견: %s, 거리 %d미터, 방향 %s. %s",
   ["gathering.dir0"] = "북쪽",

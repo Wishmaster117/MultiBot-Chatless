@@ -13,6 +13,7 @@ local enUSValues = {
   ["gathering.sound"] = "Play alert sound",
   ["gathering.unavailable"] = "Gathering alerts require a connected, compatible Bridge.",
   ["gathering.off"] = "Gathering alerts are disabled on this server.",
+  ["gathering.timeout"] = "The server did not confirm your gathering alert settings.",
   ["gathering.missing"] = "TomTom is unavailable.",
   ["gathering.alert"] = "%s spotted %s, %d yards %s. %s",
   ["gathering.dir0"] = "north",
