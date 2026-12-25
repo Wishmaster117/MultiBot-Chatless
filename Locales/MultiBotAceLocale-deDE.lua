@@ -117,8 +117,8 @@ local deDEValues = {
   ["tips.raidus.pool.interactions"] = "|cffffffffLinksklick: ziehen und ablegen|r\n|cffff4444Umschalt + Rechtsklick: aus dem Raidus-Pool entfernen|r",
   -- MB_RAIDUS_POOL_DELETE_I18N_V1_END
   -- MB_LOOT_RULE_ITEM_I18N_V1_BEGIN
-  ["loot.item.add"] = "Immer plündern: Gegenstand hinzufügen",
-  ["loot.item.remove"] = "Immer plündern: Gegenstand entfernen",
+  ["loot.item.add"] = "Immer plündern: Gegenstand hinzufügen\nDer Bot kann diesen Gegenstand auch plündern,\nwenn ein Spieler ihn für eine Quest benötigt.",
+  ["loot.item.remove"] = "Immer plündern: Gegenstand entfernen\nEs gelten wieder die normalen Beuteregeln.",
   ["loot.item.bridge.required"] = "Exakte Beuteregeln pro Gegenstand benötigen LOOT_RULE_ITEM_V1.",
   ["loot.item.prompt.required"] = "Das Eingabefenster für Gegenstände ist nicht verfügbar.",
   ["loot.item.add.prompt"] = "Gegenstands-ID oder Link zu Immer plündern hinzufügen",

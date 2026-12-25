@@ -117,8 +117,8 @@ local zhCNValues = {
   ["tips.raidus.pool.interactions"] = "|cffffffff左键：拖放|r\n|cffff4444Shift + 右键：从 Raidus 池中移除|r",
   -- MB_RAIDUS_POOL_DELETE_I18N_V1_END
   -- MB_LOOT_RULE_ITEM_I18N_V1_BEGIN
-  ["loot.item.add"] = "始终拾取：添加物品",
-  ["loot.item.remove"] = "始终拾取：移除物品",
+  ["loot.item.add"] = "始终拾取：添加物品\n即使玩家需要该物品来完成任务，\n机器人也可能拾取它。",
+  ["loot.item.remove"] = "始终拾取：移除物品\n该物品将重新遵循常规拾取规则。",
   ["loot.item.bridge.required"] = "精确的按物品拾取规则需要 LOOT_RULE_ITEM_V1。",
   ["loot.item.prompt.required"] = "物品输入窗口不可用。",
   ["loot.item.add.prompt"] = "要加入始终拾取的物品 ID 或链接",

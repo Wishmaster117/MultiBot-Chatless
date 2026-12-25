@@ -125,8 +125,8 @@ local frFRValues = {
   ["tips.raidus.pool.interactions"] = "|cffffffffClic gauche : glisser-déposer|r\n|cffff4444Shift + clic droit : supprimer du pool Raidus|r",
   -- MB_RAIDUS_POOL_DELETE_I18N_V1_END
   -- MB_LOOT_RULE_ITEM_I18N_V1_BEGIN
-  ["loot.item.add"] = "Toujours ramasser : ajouter un objet",
-  ["loot.item.remove"] = "Toujours ramasser : retirer un objet",
+  ["loot.item.add"] = "Toujours ramasser : ajouter un objet\nLe bot peut ramasser cet objet même si\nun joueur en a besoin pour une quête.",
+  ["loot.item.remove"] = "Toujours ramasser : retirer un objet\nLes règles normales de butin s’appliquent à nouveau.",
   ["loot.item.bridge.required"] = "Les règles exactes de butin par objet nécessitent LOOT_RULE_ITEM_V1.",
   ["loot.item.prompt.required"] = "La fenêtre de saisie de l'objet est indisponible.",
   ["loot.item.add.prompt"] = "ID ou lien de l'objet à toujours ramasser",
