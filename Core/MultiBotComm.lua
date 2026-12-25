@@ -71,6 +71,7 @@ local CAPABILITY_STATE_FIELDS = {
   [TALENT_SPEC_APPLY_CAPABILITY] = "talentSpecApplyCapable",
   ["GLYPH_EQUIP_V1"] = "glyphEquipCapable",
   [CRAFT_RECIPE_TARGET_CAPABILITY] = "craftRecipeTargetCapable",
+  ["GATHERING_ALERTS_V1"] = "gatheringCapable",
   [LOOT_RULE_ITEM_CAPABILITY] = "lootRuleItemCapable",
   [ALT_ROSTER_CAPABILITY] = "altRosterCapable",
   LM_ADVICE_V1 = "lootAdviceCapable",
@@ -815,10 +816,13 @@ function Comm.Send(opcode, payload)
   end
 
   local channel = "WHISPER"
-  if type(GetNumRaidMembers) == "function" and GetNumRaidMembers() and GetNumRaidMembers() > 0 then
-    channel = "RAID"
-  elseif type(GetNumPartyMembers) == "function" and GetNumPartyMembers() and GetNumPartyMembers() > 0 then
-    channel = "PARTY"
+  -- Gathering preferences belong to the sender, even in a party or raid.
+  if opcode ~= "GATHERING_PREFS_SET" then
+    if type(GetNumRaidMembers) == "function" and GetNumRaidMembers() and GetNumRaidMembers() > 0 then
+      channel = "RAID"
+    elseif type(GetNumPartyMembers) == "function" and GetNumPartyMembers() and GetNumPartyMembers() > 0 then
+      channel = "PARTY"
+    end
   end
 
   local message = buildMessage(opcode, payload)
@@ -2593,6 +2597,7 @@ maybeResolveCapabilityFallback = function(generation)
     return false
   end
 
+  state.gatheringCapable = false
   if state.capabilityBatchActive then
     state.capabilityBatchActive = false
     state.stateFramingCapable = false
@@ -9031,6 +9036,7 @@ end
 
 function Comm.MarkDisconnected(reason)
   local state = ensureBridgeState()
+  state.gatheringCapable = false
   state.autogearOptionsCapable = false
   if MultiBot.Autogear then MultiBot.Autogear.OnDisconnect() end
   state.connectionGeneration = state.connectionGeneration + 1
@@ -12498,6 +12504,7 @@ local function finishCapabilityResolution(state, debugOpcode, payload)
   state.capabilityFallbackDeadline = 0
   state.capabilityFallbackGeneration = 0
   state.capabilitiesResolved = true
+  if state.gatheringCapable then MultiBot.Gathering.Sync() end
   debugPrint("ADDON:RX", debugOpcode, payload or "")
   flushPendingStateRefreshes()
   if MultiBot and type(MultiBot.rewardOnBridgeCapabilityReady) == "function" then
@@ -13133,6 +13140,14 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
   local state = ensureBridgeState()
   local opcode, payload = splitOnce(message or "", "~")
   opcode = string.upper(trim(opcode))
+
+  if opcode == "GATHERING_ALERT" then
+    MultiBot.Gathering.Alert(splitFields(payload), urlDecodeFieldStrict)
+    return true
+  elseif opcode == "GATHERING_PREFS_ACK" then
+    MultiBot.Gathering.Acknowledge(payload)
+    return true
+  end
 
   if Comm._HandleEquipObservePacket(opcode, payload, state) then
     return true
@@ -15825,6 +15840,7 @@ end
 function Comm.OnPlayerEnteringWorld()
   Comm._ArmFleeWhisperFilter()
   local state = ensureBridgeState()
+  state.gatheringCapable = false
   state.autogearOptionsCapable = false
   if MultiBot.Autogear then MultiBot.Autogear.OnDisconnect() end
   state.states = {}
