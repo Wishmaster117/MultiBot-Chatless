@@ -2605,6 +2605,7 @@ maybeResolveCapabilityFallback = function(generation)
     return false
   end
 
+  state.gatheringCapable = false
   if state.capabilityBatchActive then
     state.capabilityBatchActive = false
     state.stateFramingCapable = false
@@ -8970,6 +8971,7 @@ end
 
 function Comm.MarkDisconnected(reason)
   local state = ensureBridgeState()
+  state.gatheringCapable = false
   state.autogearOptionsCapable = false
   if MultiBot.Autogear then MultiBot.Autogear.OnDisconnect() end
   state.connectionGeneration = state.connectionGeneration + 1
@@ -15998,6 +16000,7 @@ end
 function Comm.OnPlayerEnteringWorld()
   Comm._ArmFleeWhisperFilter()
   local state = ensureBridgeState()
+  state.gatheringCapable = false
   state.autogearOptionsCapable = false
   if MultiBot.Autogear then MultiBot.Autogear.OnDisconnect() end
   state.states = {}
