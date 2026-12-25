@@ -117,8 +117,8 @@ local enGBValues = {
   ["tips.raidus.pool.interactions"] = "|cffffffffLeft-click: drag and drop|r\n|cffff4444Shift + Right-click: remove from the Raidus pool|r",
   -- MB_RAIDUS_POOL_DELETE_I18N_V1_END
   -- MB_LOOT_RULE_ITEM_I18N_V1_BEGIN
-  ["loot.item.add"] = "Always loot: add item",
-  ["loot.item.remove"] = "Always loot: remove item",
+  ["loot.item.add"] = "Always loot: add item\nThe bot may loot this item even if\na player needs it for a quest.",
+  ["loot.item.remove"] = "Always loot: remove item\nNormal loot rules apply to this item again.",
   ["loot.item.bridge.required"] = "Exact loot-item rules require LOOT_RULE_ITEM_V1.",
   ["loot.item.prompt.required"] = "Item prompt is unavailable.",
   ["loot.item.add.prompt"] = "Add always-loot item ID or link",

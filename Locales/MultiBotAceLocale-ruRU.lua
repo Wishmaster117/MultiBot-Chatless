@@ -117,8 +117,8 @@ local ruRUValues = {
   ["tips.raidus.pool.interactions"] = "|cffffffffЛКМ: перетащить|r\n|cffff4444Shift + ПКМ: удалить из пула Raidus|r",
   -- MB_RAIDUS_POOL_DELETE_I18N_V1_END
   -- MB_LOOT_RULE_ITEM_I18N_V1_BEGIN
-  ["loot.item.add"] = "Всегда собирать: добавить предмет",
-  ["loot.item.remove"] = "Всегда собирать: убрать предмет",
+  ["loot.item.add"] = "Всегда собирать: добавить предмет\nБот может забрать этот предмет, даже если\nон нужен игроку для задания.",
+  ["loot.item.remove"] = "Всегда собирать: убрать предмет\nСнова действуют обычные правила сбора добычи.",
   ["loot.item.bridge.required"] = "Точные правила добычи для предметов требуют LOOT_RULE_ITEM_V1.",
   ["loot.item.prompt.required"] = "Окно ввода предмета недоступно.",
   ["loot.item.add.prompt"] = "ID или ссылка предмета для списка «Всегда собирать»",

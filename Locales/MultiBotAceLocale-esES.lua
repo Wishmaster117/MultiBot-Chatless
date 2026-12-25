@@ -117,8 +117,8 @@ local esESValues = {
   ["tips.raidus.pool.interactions"] = "|cffffffffClic izquierdo: arrastrar y soltar|r\n|cffff4444Mayús + clic derecho: eliminar del pool de Raidus|r",
   -- MB_RAIDUS_POOL_DELETE_I18N_V1_END
   -- MB_LOOT_RULE_ITEM_I18N_V1_BEGIN
-  ["loot.item.add"] = "Despojar siempre: añadir objeto",
-  ["loot.item.remove"] = "Despojar siempre: retirar objeto",
+  ["loot.item.add"] = "Despojar siempre: añadir objeto\nEl bot puede recoger este objeto aunque\nun jugador lo necesite para una misión.",
+  ["loot.item.remove"] = "Despojar siempre: retirar objeto\nSe vuelven a aplicar las reglas de botín habituales.",
   ["loot.item.bridge.required"] = "Las reglas exactas de botín por objeto requieren LOOT_RULE_ITEM_V1.",
   ["loot.item.prompt.required"] = "La ventana de entrada del objeto no está disponible.",
   ["loot.item.add.prompt"] = "ID o enlace del objeto que se debe despojar siempre",

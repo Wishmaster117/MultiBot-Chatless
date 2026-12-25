@@ -117,8 +117,8 @@ local koKRValues = {
   ["tips.raidus.pool.interactions"] = "|cffffffff왼쪽 클릭: 끌어서 놓기|r\n|cffff4444Shift + 오른쪽 클릭: Raidus 풀에서 제거|r",
   -- MB_RAIDUS_POOL_DELETE_I18N_V1_END
   -- MB_LOOT_RULE_ITEM_I18N_V1_BEGIN
-  ["loot.item.add"] = "항상 획득: 아이템 추가",
-  ["loot.item.remove"] = "항상 획득: 아이템 제거",
+  ["loot.item.add"] = "항상 획득: 아이템 추가\n플레이어의 퀘스트에 필요한 아이템이라도\n봇이 획득할 수 있습니다.",
+  ["loot.item.remove"] = "항상 획득: 아이템 제거\n이 아이템에 일반 전리품 규칙이 다시 적용됩니다.",
   ["loot.item.bridge.required"] = "아이템별 정확한 전리품 규칙에는 LOOT_RULE_ITEM_V1이 필요합니다.",
   ["loot.item.prompt.required"] = "아이템 입력 창을 사용할 수 없습니다.",
   ["loot.item.add.prompt"] = "항상 획득에 추가할 아이템 ID 또는 링크",
