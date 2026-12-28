@@ -44,6 +44,11 @@ Use the **Faction Banner** to connect or disconnect eligible bots in your curren
 Disconnecting bots this way keeps their group slots. Use [Raidus](docs/RAIDUS_GUIDE.md)
 to change the roster or plan a different layout.
 
+**Automatically reconnect group bots** is enabled per character by default. Turn it off in MultiBot
+options (`/mbopt`) to reconnect manually. With a compatible Bridge, automatic login is limited to eligible
+characters on your account, linked accounts and AddClass bots still in your party or raid.
+Guild membership alone never qualifies. On older servers the addon skips automatic reconnect.
+
 ## Features
 
 | What you want to do | Where to start |

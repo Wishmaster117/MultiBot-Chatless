@@ -76,6 +76,7 @@ local CAPABILITY_STATE_FIELDS = {
   [ALT_ROSTER_CAPABILITY] = "altRosterCapable",
   LM_ADVICE_V1 = "lootAdviceCapable",
   [BOT_LIFECYCLE_CAPABILITY] = "botLifecycleCapable",
+  ["BOT_AUTO_CONNECT_V1"] = "botAutoConnectCapable",
   ["BOT_GROUP_REMOVE_V1"] = "botGroupRemoveCapable",
   ["BOT_GROUP_LIFECYCLE_V1"] = "botGroupLifecycleCapable",
   ["CREATOR_ADDCLASS_V1"] = "creatorAddClassCapable",
@@ -399,6 +400,7 @@ local function ensureBridgeState()
   state.lootRuleItemCapable = state.lootRuleItemCapable or false
   state.altRosterCapable = state.altRosterCapable or false
   state.botLifecycleCapable = state.botLifecycleCapable or false
+  state.botAutoConnectCapable = state.botAutoConnectCapable or false
   state.botGroupRemoveCapable = state.botGroupRemoveCapable or false
   state.botGroupLifecycleCapable = state.botGroupLifecycleCapable or false
   state.creatorAddClassCapable = state.creatorAddClassCapable or false
@@ -1002,9 +1004,21 @@ local function finishBotTargetResolveCommand(state, token, result)
   end
 end
 
-function Comm.ResolveBotTarget(name, callback)
+function Comm.CanAutoReconnect()
+  local state = MultiBot.bridge
+  return state and state.connected == true
+      and state.capabilitiesResolved == true
+      and state.botAutoConnectCapable == true
+      and state.botTargetResolveCapable == true
+      and state.botLifecycleCapable == true
+      and type(MultiBot.GetAutoGroupReconnectEnabled) == "function"
+      and MultiBot.GetAutoGroupReconnectEnabled() == true
+end
+
+function Comm.ResolveBotTarget(name, callback, autoReconnect)
   local state = ensureBridgeState()
-  if state.connected ~= true or state.botTargetResolveCapable ~= true then
+  if state.connected ~= true or state.botTargetResolveCapable ~= true
+      or (autoReconnect and not Comm.CanAutoReconnect()) then
     return nil
   end
 
@@ -1029,7 +1043,8 @@ function Comm.ResolveBotTarget(name, callback)
     startedAt = safeNow(),
   }
 
-  if not Comm.Send("GET", "BOT_TARGET_RESOLVE~" .. urlEncodeField(name) .. "~" .. token) then
+  local requestType = autoReconnect and "BOT_AUTO_RESOLVE" or "BOT_TARGET_RESOLVE"
+  if not Comm.Send("GET", requestType .. "~" .. urlEncodeField(name) .. "~" .. token) then
     state.botTargetResolveCommands[token] = nil
     return nil
   end
@@ -1148,6 +1163,14 @@ function Comm.RunBotLifecycle(action, guid, callback)
   end
 
   action = string.upper(trim(action))
+  local requestType = "BOT_" .. action
+  if action == "AUTO_CONNECT" then
+    if not Comm.CanAutoReconnect() then
+      return nil
+    end
+    -- The lifecycle reply and polling use CONNECT for both login requests.
+    action = "CONNECT"
+  end
   if action ~= "CONNECT" and action ~= "DISCONNECT" and action ~= "DISCONNECT_GROUP" then
     return nil
   end
@@ -1175,7 +1198,6 @@ function Comm.RunBotLifecycle(action, guid, callback)
     polling = false,
   }
 
-  local requestType = action == "CONNECT" and "BOT_CONNECT" or (action == "DISCONNECT_GROUP" and "BOT_DISCONNECT_GROUP" or "BOT_DISCONNECT")
   if not Comm.Send("RUN", requestType .. "~" .. tostring(guid) .. "~" .. token) then
     state.botLifecycleCommands[token] = nil
     return nil
@@ -2241,7 +2263,7 @@ end
 
 function Comm.HandleAltBotLifecycleProtocolError(requestType, token, reason, state)
   requestType = string.upper(trim(requestType))
-  if requestType == "BOT_TARGET_RESOLVE" then
+  if requestType == "BOT_TARGET_RESOLVE" or requestType == "BOT_AUTO_RESOLVE" then
     state = type(state) == "table" and state or ensureBridgeState()
     token = trim(token)
     reason = trim(reason)
@@ -2324,6 +2346,7 @@ function Comm.HandleAltBotLifecycleProtocolError(requestType, token, reason, sta
   end
 
   if requestType ~= "BOT_CONNECT"
+      and requestType ~= "BOT_AUTO_CONNECT"
       and requestType ~= "BOT_DISCONNECT"
       and requestType ~= "BOT_DISCONNECT_GROUP"
       and requestType ~= "BOT_LIFECYCLE_STATE" then
@@ -2598,6 +2621,7 @@ maybeResolveCapabilityFallback = function(generation)
   end
 
   state.gatheringCapable = false
+  state.botAutoConnectCapable = false
   if state.capabilityBatchActive then
     state.capabilityBatchActive = false
     state.stateFramingCapable = false
@@ -9427,6 +9451,7 @@ state.botWipeCapable = false
   state.capabilityFallbackDeadline = 0
   state.capabilityFallbackGeneration = 0
   state.capabilitiesResolved = false
+  state.botAutoConnectCapable = false
   state.bootstrapStatePending = false
   state.bootstrapStateRequested = false
   state.bootstrapStateToken = nil
@@ -12515,8 +12540,7 @@ local function finishCapabilityResolution(state, debugOpcode, payload)
   if state.altRosterCapable == true and type(Comm.RequestAltRoster) == "function" then
     Comm.RequestAltRoster()
   end
-  if state.botLifecycleCapable == true
-      and state.botTargetResolveCapable == true
+  if Comm.CanAutoReconnect()
       and type(MultiBot.AutoStructuredGroupReconnect) == "function" then
     MultiBot.AutoStructuredGroupReconnect()
   end
@@ -15894,6 +15918,7 @@ state.botWipeCapable = false
   state.craftRecipeTargetCapable = false
   state.altRosterCapable = false
   state.botLifecycleCapable = false
+  state.botAutoConnectCapable = false
   state.botTargetResolveCapable = false
   state.altRoster = {}
   state.altRosterBatch = nil

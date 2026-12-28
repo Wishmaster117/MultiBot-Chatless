@@ -219,8 +219,17 @@ local function buildLegacyOptionsContent(panel)
     end
   end)
 
+  local chkAutoReconnect = CreateFrame("CheckButton", "MultiBot_AutoGroupReconnectCheck", scrollChild, "InterfaceOptionsCheckButtonTemplate")
+  chkAutoReconnect:SetPoint("TOPLEFT", chkDisableAutoCollapse, "BOTTOMLEFT", 0, -8)
+  _G[chkAutoReconnect:GetName() .. "Text"]:SetText(optL("options.group.auto_reconnect"))
+  chkAutoReconnect.tooltipText = optL("options.group.auto_reconnect_desc")
+  chkAutoReconnect:SetChecked(MultiBot.GetAutoGroupReconnectEnabled())
+  chkAutoReconnect:SetScript("OnClick", function(btn)
+    MultiBot.SetAutoGroupReconnectEnabled(btn:GetChecked() and true or false)
+  end)
+
   local chkLootMasterUI = CreateFrame("CheckButton", "MultiBot_LootMasterUICheck", scrollChild, "InterfaceOptionsCheckButtonTemplate")
-  chkLootMasterUI:SetPoint("TOPLEFT", chkDisableAutoCollapse, "BOTTOMLEFT", 0, -8)
+  chkLootMasterUI:SetPoint("TOPLEFT", chkAutoReconnect, "BOTTOMLEFT", 0, -8)
   _G[chkLootMasterUI:GetName() .. "Text"]:SetText(optLF("options.lootmaster.enable", "Activer la fenêtre de loot"))
   chkLootMasterUI.tooltipText = optLF("options.lootmaster.enable_desc", "Affiche automatiquement la fenêtre MultiBot de responsable du butin pendant les loots.")
   chkLootMasterUI:SetChecked(lootMasterUIEnabled and true or false)
@@ -316,6 +325,7 @@ local function buildLegacyOptionsContent(panel)
   panel.chkMinimapHide = chkMinimapHide
   panel.chkMainBarMoveLocked = chkMainBarMoveLocked
   panel.chkDisableAutoCollapse = chkDisableAutoCollapse
+  panel.chkAutoReconnect = chkAutoReconnect
   panel.chkLootMasterUI = chkLootMasterUI
   panel.chkMainBarAutoHide = chkMainBarAutoHide
   panel.mainBarAutoHideDelaySlider = mainBarAutoHideDelaySlider
@@ -693,6 +703,19 @@ function MultiBot.BuildOptionsPanel()
       end)
       scroll:AddChild(chkDisableAutoCollapse)
       panel.chkDisableAutoCollapse = chkDisableAutoCollapse
+
+      local chkAutoReconnect = AceGUI:Create("CheckBox")
+      chkAutoReconnect:SetLabel(optL("options.group.auto_reconnect"))
+      if chkAutoReconnect.SetDescription then
+        chkAutoReconnect:SetDescription(optL("options.group.auto_reconnect_desc"))
+      end
+      chkAutoReconnect:SetValue(MultiBot.GetAutoGroupReconnectEnabled())
+      chkAutoReconnect:SetFullWidth(true)
+      chkAutoReconnect:SetCallback("OnValueChanged", function(_, _, value)
+        MultiBot.SetAutoGroupReconnectEnabled(value)
+      end)
+      scroll:AddChild(chkAutoReconnect)
+      panel.chkAutoReconnect = chkAutoReconnect
 
       local chkLootMasterUI = AceGUI:Create("CheckBox")
       chkLootMasterUI:SetLabel(optLF("options.lootmaster.enable", "Enable Advanced loot window"))
