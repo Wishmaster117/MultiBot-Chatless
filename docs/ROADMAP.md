@@ -120,15 +120,15 @@ For [#38](https://github.com/Wishmaster117/mod-multibot-bridge/pull/38), the [Wi
 
 ## History and credits
 
-The [October 3 archive][archives] preserves feature milestones, checksums, earlier test results
-and Jellypowered contribution references. Its local paths and work priorities are historical.
+The [October 3 audit summary][archives] covers earlier milestones, test results, archive checksums
+and Jellypowered contribution references. Use the priorities above for current work.
 
 The [project credits](../README.md#contributors) link recent contributions to their pull requests.
 Keep merged changes, successful builds and in-game validation separate in future updates.
 
 [addon]: https://github.com/Wishmaster117/MultiBot-Chatless/commit/95757f587d45fc20c930ef17d0b49070d702faf0
 [bridge]: https://github.com/Wishmaster117/mod-multibot-bridge/commit/94b81dc9240e7e723c9bf3a3450f78a3d6bb89db
-[archives]: https://github.com/Wishmaster117/MultiBot-Chatless/blob/95757f587d45fc20c930ef17d0b49070d702faf0/docs/ROADMAP.md
+[archives]: AUDIT_HISTORY.md
 [guide]: https://github.com/Wishmaster117/mod-multibot-bridge#documentation
 [win]: https://github.com/Wishmaster117/mod-multibot-bridge/actions/runs/52319475796
 [linux]: https://github.com/Wishmaster117/mod-multibot-bridge/actions/runs/52333053091
