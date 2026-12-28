@@ -92,8 +92,8 @@ trace the timing in game and verify that the dump stays hidden while ordinary wh
 ## Guides and compatibility
 
 - [Raidus user guide](docs/RAIDUS_GUIDE.md) covers layouts and applying changes to a live raid.
-- [Debug runbook](docs/DEBUG_RUNBOOK.md) covers in-game diagnostics in French.
-- [Project roadmap](docs/ROADMAP.md) records migration history and known limitations.
+- [Guide de diagnostic](docs/DEBUG_RUNBOOK.md) — commandes en jeu et mesures de performance.
+- [Feuille de route du projet](docs/ROADMAP.md) — évolutions livrées, essais à réaliser et priorités.
 - [Bridge documentation][bridge] covers server configuration, capabilities and permissions.
 
 The addon ships with `enUS`, `enGB`, `frFR`, `esES`, `deDE`, `ruRU`, `zhCN` and `koKR`.
@@ -111,7 +111,7 @@ Thanks to the community members who submitted these changes.
 | [<img src="https://github.com/EvilTactician.png?size=64" width="32" alt=""> EvilTactician](https://github.com/EvilTactician) | Submitted the fix for party member counts on 3.3.5a ([#91][pr91]). |
 
 Special thanks to **Macx-Lio** for the original MultiBot Module and **Jellypowered** for earlier
-Bridge work. The [roadmap](docs/ROADMAP.md) preserves the historical credits and commit references.
+Bridge work. The [Feuille de route du projet](docs/ROADMAP.md) preserves the historical credits and commit references.
 
 [GPL-3.0 license](LICENSE)
 
