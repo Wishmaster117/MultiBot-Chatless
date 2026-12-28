@@ -1,58 +1,56 @@
-# MultiBot Chatless — Guide de diagnostic en jeu
+# MultiBot Chatless — Debug runbook
 
-Ce guide concerne la version 4.0 de l’addon pour WoW 3.3.5a. La commande `/mbdebug`
-permet d’observer une action précise, de mesurer les appels de l’interface et de préparer
-un signalement. Les options de diagnostic sont désactivées par défaut.
+Use `/mbdebug` in MultiBot 4.0 for WoW 3.3.5a to isolate a problem, measure activity and
+collect a reproducible report. All diagnostic flags are off by default.
 
-[Feuille de route](ROADMAP.md) · [Guide de Raidus en anglais](RAIDUS_GUIDE.md)
+[Project roadmap](ROADMAP.md) · [Raidus guide](RAIDUS_GUIDE.md)
 
-## Reproduire un problème
+## Reproduce a problem
 
-1. Note le nombre de bots, la composition du groupe et l’action à tester.
-2. Tape `/reload`, puis `/mbdebug all off`. Reproduis le problème une fois sans diagnostic.
-3. Active uniquement le domaine concerné. Pour un problème de liste de bots, tape `/mbdebug on roster`.
-4. Répète les mêmes actions. Relève le premier message inattendu, l’heure et toute erreur Lua.
-5. Conserve les résultats **avant** de remettre les compteurs à zéro ou de recharger l’interface.
-6. Tape `/mbdebug all off`, puis `/mbdebug list` pour vérifier le retour à l’état normal.
+1. Record the group composition, number of bots and action you want to test.
+2. Run `/reload` followed by `/mbdebug all off`. Reproduce the problem once with diagnostics off.
+3. Enable just the relevant subsystem. For a bot list problem, run `/mbdebug on roster`.
+4. Repeat the same steps. Note the time, the first unexpected message and any Lua error.
+5. Save your results **before** resetting counters or reloading the interface.
+6. Run `/mbdebug all off` and check the result with `/mbdebug list`.
 
-Les mots utilisés dans les commandes restent en anglais, quelle que soit la langue du jeu.
-Saisis une commande à la fois dans la fenêtre de discussion.
+Enter one command at a time in chat. Command names are the same in every client language.
 
-## Commandes
+## Commands
 
-| Commande | Effet |
+| Command | Effect |
 | --- | --- |
-| `/mbdebug list` | Affiche les domaines et leur état. |
-| `/mbdebug on roster` | Active le diagnostic de la liste des bots. |
-| `/mbdebug off roster` | Désactive ce diagnostic. |
-| `/mbdebug toggle roster` | Inverse son état. |
-| `/mbdebug all on` | Active tous les domaines. À réserver aux essais très courts. |
-| `/mbdebug all off` | Désactive tous les domaines. |
-| `/mbdebug counters` | Affiche jusqu’à 25 compteurs, triés par nom. |
-| `/mbdebug counters reset` | Efface les valeurs accumulées. |
-| `/mbdebug enchant` | Demande au Bridge un diagnostic des enchantements d’arme du bot ciblé. |
-| `/mbdebug enchant Mira` | Interroge un bot par son nom. Remplace `Mira` par le nom du bot. |
+| `/mbdebug list` | Show each subsystem and its current state. |
+| `/mbdebug on roster` | Enable roster diagnostics. |
+| `/mbdebug off roster` | Disable roster diagnostics. |
+| `/mbdebug toggle roster` | Switch roster diagnostics on or off. |
+| `/mbdebug all on` | Enable all flags. Use only for short tests. |
+| `/mbdebug all off` | Disable all flags. |
+| `/mbdebug counters` | Show up to 25 counters sorted by name. |
+| `/mbdebug counters reset` | Clear accumulated values. |
+| `/mbdebug enchant` | Ask the Bridge to inspect the targeted bot's weapon enchants. |
+| `/mbdebug enchant Mira` | Inspect a named bot. Replace Mira with the bot's name. |
 
-Pour les commandes `on`, `off` et `toggle`, remplace `roster` par le domaine voulu.
+For `on`, `off` and `toggle`, substitute any of these names for `roster`.
 
-| Domaine | Utile pour |
+| Subsystem | What to investigate |
 | --- | --- |
-| `core` | Fonctionnement général de l’addon |
-| `options` | Réglages de l’interface |
-| `scheduler` | Appels différés et minuteries |
-| `roster` | Présence des bots et listes de personnages |
-| `quests` | Quêtes |
-| `spellbook` | Grimoire |
-| `migration` | Migration des données enregistrées |
-| `perf` | Compteurs de performance |
+| `core` | General addon behaviour |
+| `options` | Interface settings |
+| `scheduler` | Deferred calls and timers |
+| `roster` | Bot presence and character lists |
+| `quests` | Quest tracking |
+| `spellbook` | Spellbook actions |
+| `migration` | Saved data migration |
+| `perf` | Performance counters |
 
-La commande `enchant` nécessite un Bridge connecté et compatible. Si elle échoue,
-vérifie la cible, le nom du bot et la connexion au serveur avant de recommencer.
+The `enchant` command requires a compatible, connected Bridge. If it fails, check your target,
+the bot name and the server connection before retrying.
 
-## Mesurer un ralentissement
+## Measure a slowdown
 
-Choisis une durée de deux à cinq minutes. Garde le même groupe et reproduis les mêmes
-gestes lors de chaque essai, par exemple ouvrir la liste, la rafraîchir puis ouvrir un inventaire.
+Choose a two-to-five-minute test window. Keep the same group and repeat the same actions
+in each run, such as opening the roster, refreshing it and inspecting a bot's inventory.
 
 ```text
 /mbdebug all off
@@ -60,33 +58,32 @@ gestes lors de chaque essai, par exemple ouvrir la liste, la rafraîchir puis ou
 /mbdebug counters reset
 ```
 
-Effectue le scénario, puis tape `/mbdebug counters`. Copie les valeurs ou prends une capture.
-Seuls les compteurs activés par `perf` permettent de mesurer cette séquence.
-La mention `... +N` indique que d’autres compteurs existent au-delà des 25 affichés.
+Run the scenario, then enter `/mbdebug counters`. Copy the output or take a screenshot.
+Counters accumulate while `perf` is enabled. The suffix `... +N` means more counters exist
+beyond the first 25 displayed.
 
-| Compteur | Interprétation |
+| Counter | Interpretation |
 | --- | --- |
-| `events.total` | Nombre d’événements reçus pendant la mesure. |
-| `handler.onupdate.calls` | Nombre de passages dans la boucle de mise à jour. |
-| `handler.onupdate.elapsed` | Somme des intervalles entre mises à jour. Cette valeur ne mesure pas le temps processeur du gestionnaire. |
-| `throttle.enqueued` et `throttle.sent` | Nombre de commandes mises en attente et envoyées. |
+| `events.total` | Events received during the test. |
+| `handler.onupdate.calls` | Number of update loop calls. |
+| `handler.onupdate.elapsed` | Sum of intervals between updates. Use a profiler to measure handler CPU time. |
+| `throttle.enqueued` and `throttle.sent` | Commands queued and sent. |
 
-Si les mises en attente dépassent les envois, relève à nouveau les compteurs après quelques
-secondes sans action. Un écart ponctuel pendant une rafale ne suffit pas à démontrer une surcharge.
-Pour comparer deux essais, remets les compteurs à zéro entre les deux et garde la même durée.
+If more commands were queued than sent, check again after a few idle seconds.
+A temporary gap during a burst can be normal. Reset the counters between runs and compare equal time windows.
 
-## Vérifier les messages de discussion
+## Check chat output
 
-Active brièvement `/mbdebug on core` et répète l’action qui déclenche les messages.
-Certains diagnostics limitent les répétitions par clé. Le nombre de lignes visibles peut donc
-être inférieur au nombre d’appels. Désactive ensuite les diagnostics et refais le test.
+Briefly enable `/mbdebug on core` and repeat the action that triggers the messages.
+Some diagnostics limit repeated output by key, so visible lines can undercount actual calls.
+Turn diagnostics off and repeat the test.
 
-Distingue les échanges techniques automatiques des réponses attendues à une commande
-manuelle. Par exemple, `who` et `ss ?` doivent toujours obtenir une réponse normale.
+Distinguish automatic technical messages from expected replies to manual commands.
+For example, `who` and `ss ?` should still receive their usual replies.
 
-## Terminer le test et signaler le problème
+## Finish and report
 
-Après avoir enregistré tes mesures, exécute ces commandes.
+Once you have saved the results, run these commands.
 
 ```text
 /mbdebug all off
@@ -94,11 +91,11 @@ Après avoir enregistré tes mesures, exécute ces commandes.
 /mbdebug list
 ```
 
-Dans un [signalement](https://github.com/Wishmaster117/MultiBot-Chatless/issues), indique
-la version du client, de l’addon et du Bridge, les révisions du serveur si tu les connais,
-les étapes exactes, le résultat attendu et le résultat observé. Ajoute les domaines activés,
-la durée, les compteurs et la première erreur Lua. Masque les informations personnelles.
+When [reporting an issue](https://github.com/Wishmaster117/MultiBot-Chatless/issues), include
+the client, addon and Bridge versions, server revisions if known, exact steps, expected behaviour
+and actual result. Add the enabled flags, test duration, counter output and first Lua error.
+Redact personal information from screenshots and logs.
 
-Pour un problème côté serveur, consulte aussi le [guide des journaux du Bridge][logs] en anglais.
+For server-side issues, see [Bridge logging and diagnostics][logs].
 
 [logs]: https://github.com/Wishmaster117/mod-multibot-bridge/blob/main/docs/CONFIGURATION.md#collect-diagnostics
