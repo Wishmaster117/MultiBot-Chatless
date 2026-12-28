@@ -1,5 +1,5 @@
 <p align="center">
-  <img width="240" height="240" alt="MultiBot Chatless" src="https://github.com/user-attachments/assets/08aa1768-f5c2-49ce-9fe0-a22adb184ce7" />
+  <img width="440" height="440" alt="MultiBot Chatless" src="https://github.com/user-attachments/assets/08aa1768-f5c2-49ce-9fe0-a22adb184ce7" />
 </p>
 
 # MultiBot Chatless
