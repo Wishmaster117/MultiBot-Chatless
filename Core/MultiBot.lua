@@ -2380,10 +2380,13 @@ local function IsStructuredGroupAutoReconnectMember(name)
 end
 
 function MultiBot.AutoStructuredGroupReconnect()
-  if not HasStructuredGroupLifecycle() then
+  if not HasStructuredGroupLifecycle()
+      or type(MultiBot.Comm.CanAutoReconnect) ~= "function"
+      or not MultiBot.Comm.CanAutoReconnect() then
     return false
   end
 
+  local generation = MultiBot.bridge.connectionGeneration
   local names = GetCurrentBridgeGroupMemberNames()
   if #names <= 0 then
     return false
@@ -2475,7 +2478,9 @@ function MultiBot.AutoStructuredGroupReconnect()
         return
       end
 
-      if not IsStructuredGroupAutoReconnectMember(currentEntry.name) then
+      if not MultiBot.Comm.CanAutoReconnect()
+          or MultiBot.bridge.connectionGeneration ~= generation
+          or not IsStructuredGroupAutoReconnectMember(currentEntry.name) then
         finishEntry(currentEntry)
         return
       end
@@ -2487,7 +2492,7 @@ function MultiBot.AutoStructuredGroupReconnect()
       end
 
       currentEntry.phase = "CONNECTING"
-      local lifecycleToken = MultiBot.Comm.RunBotLifecycle("CONNECT", guid, function()
+      local lifecycleToken = MultiBot.Comm.RunBotLifecycle("AUTO_CONNECT", guid, function()
         if state.pending[currentEntry.key] == currentEntry then
           finishEntry(currentEntry)
         end
@@ -2496,7 +2501,7 @@ function MultiBot.AutoStructuredGroupReconnect()
       if not lifecycleToken then
         finishEntry(currentEntry)
       end
-    end)
+    end, true)
 
     if not resolveToken then
       finishEntry(currentEntry)

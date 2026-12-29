@@ -3,7 +3,7 @@
 **Updated December 28, 2026** · [Debug runbook](DEBUG_RUNBOOK.md) · [Audit history][archives]
 
 MultiBot 4.0 and the Bridge both use `main`. Questie-335 progress tracking and party gathering
-alerts have shipped. The next priority is to investigate automatic group reconnection, then
+alerts have shipped. The next priority is to validate automatic group reconnection, then
 finish the Playerbots compatibility tests.
 
 A merged change is present in the repository. Build results and in-game validation are tracked
@@ -22,18 +22,21 @@ The last two rows identify the review inputs. Check local and deployed revisions
 
 ## Priorities
 
-### 1. Investigate automatic group reconnection
+### 1. Validate automatic group reconnection
 
 [Issue #114](https://github.com/Wishmaster117/MultiBot-Chatless/issues/114) reports offline human
 characters being logged in as bots when a player returns to a group. The report covers addon
-`2ba6c39` and Bridge `d0bdf1d`. The cause remains unconfirmed.
+`2ba6c39` and Bridge `d0bdf1d`. Automatic reconnect used the same login request as a manual click,
+which allowed guild membership alone to qualify. The new requests require explicit Bridge support.
 
 - [ ] Reproduce on a test server with dedicated accounts. Group an authorized bot with an offline
   human character and reconnect the leader.
 - [ ] Distinguish automatic addon requests, manual Faction Banner actions and server-triggered logins.
   Repeat with the addon disabled.
-- [ ] Verify that a group slot alone cannot authorize a login. Record the results before choosing
-  an addon or Bridge fix.
+- [ ] With guild bots enabled, confirm that a guild-only member stays offline and can still be
+  connected manually. Check authorized account, linked and AddClass bots in parties and raids.
+- [ ] Disable automatic reconnect, reload and relog. Verify that an older Bridge also prevents
+  automatic requests. Check group changes between name resolution and login.
 
 ### 2. Finish the Playerbots compatibility review
 

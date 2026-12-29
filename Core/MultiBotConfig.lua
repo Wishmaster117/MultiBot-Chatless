@@ -324,6 +324,15 @@ function MultiBot.SetDisableAutoCollapse(value)
   return mainBar.disableAutoCollapse
 end
 
+function MultiBot.GetAutoGroupReconnectEnabled()
+  local value = MultiBot.Store.GetUIValue("autoGroupReconnect")
+  return value == nil or value == true
+end
+
+function MultiBot.SetAutoGroupReconnectEnabled(enabled)
+  return MultiBot.Store.SetUIValue("autoGroupReconnect", enabled == true)
+end
+
 local function normalizeMainBarAutoHideDelay(value)
   if type(value) ~= "number" then
     return UI_DEFAULTS.mainBar.autoHideDelay
