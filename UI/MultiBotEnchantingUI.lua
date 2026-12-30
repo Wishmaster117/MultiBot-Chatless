@@ -52,6 +52,8 @@ local function addSimpleBackdrop(frame, bgAlpha)
     if not frame or not frame.SetBackdrop then
         return
     end
+    local theme=MultiBot.ModernTheme
+    if theme and theme.IsModern() then theme.Paint(frame,theme.panel,theme.border);return end
     frame:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -346,6 +348,12 @@ function EnchantUI:EnsureWindow()
         content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -12, 12)
     end
 
+    local theme,widgets=MultiBot.ModernTheme,MultiBot.ModernWidgets
+    if theme and widgets and theme.IsModern() and frame._mbAceWindow then
+        local window=frame._mbAceWindow
+        theme.SkinWindowHost(window,ENCHANT_WINDOW_WIDTH,ENCHANT_WINDOW_HEIGHT,
+            {padding=12,top=32,bottom=12,identity=function() return theme.BotIdentity(self.botName) end})
+    end
     frame:Hide()
     frame.content = content or frame
     addSimpleBackdrop(frame.content, 0.90)
@@ -404,7 +412,8 @@ function EnchantUI:EnsureWindow()
         row.selection = row:CreateTexture(nil, "BACKGROUND")
         row.selection:SetAllPoints(row)
         row.selection:SetTexture("Interface\\Buttons\\WHITE8x8")
-        row.selection:SetVertexColor(0.18, 0.34, 0.55, 0.32)
+        if theme and theme.IsModern() then row.selection:SetVertexColor(unpack(theme.hover))
+        else row.selection:SetVertexColor(0.18, 0.34, 0.55, 0.32) end
         row.selection:Hide()
 
         row.icon = CreateFrame("Button", nil, row)
@@ -492,6 +501,11 @@ function EnchantUI:EnsureWindow()
     frame.selected:SetPoint("RIGHT", frame.apply, "LEFT", -10, 0)
     frame.selected:SetJustifyH("LEFT")
 
+    if theme and widgets and theme.IsModern() then
+        theme.Paint(frame.search,theme.window,theme.border)
+        theme.Color(frame.searchLabel,theme.nc)
+        for _,button in ipairs({frame.prev,frame.next,frame.refresh,frame.apply}) do widgets.SkinNativeButton(button) end
+    end
     self.frame = frame
     return frame
 end

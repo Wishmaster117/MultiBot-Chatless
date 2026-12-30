@@ -269,6 +269,29 @@ local function bindInventoryDestroyConfirm(button, botName)
         return false
     end
 
+    local theme,widgets=MultiBot.ModernTheme,MultiBot.ModernWidgets
+    local inventory=MultiBot.inventory
+    if theme and widgets and theme.IsModern() and inventory and inventory.window and inventory.window.frame then
+        if not inventory.__mbDestroyConfirm then
+            inventory.__mbDestroyConfirm=widgets.ConfirmDialog(inventory.window.frame,{width=400,height=190})
+        end
+        local dialog=inventory.__mbDestroyConfirm
+        dialog:Open(MultiBot.L("modern.tool_destroy_title"),
+            string.format(inventoryItemL("itemdestroyalert","Destroy this item?\n%s"),request.link or ""),
+            CANCEL,OKAY,function()
+                local current=MultiBot.inventory
+                if current~=inventory or current.name~=request.botName or not current:IsVisible() then return end
+                local actual=buildInventoryDestroyRequest(button,request.botName)
+                if not actual or actual.srcBag~=request.srcBag or actual.srcSlot~=request.srcSlot
+                    or actual.srcItemId~=request.srcItemId or actual.srcCount~=request.srcCount
+                    or actual.exactLocation~=request.exactLocation then return end
+                if not runBridgeInventoryItemDestroy or not runBridgeInventoryItemDestroy(request) then
+                    if reportInventoryDestroySendFailure then reportInventoryDestroySendFailure() end
+                end
+            end)
+        return true
+    end
+
     if not StaticPopupDialogs["MULTIBOT_CONFIRM_DESTROY"] then
         StaticPopupDialogs["MULTIBOT_CONFIRM_DESTROY"] = {
             text = inventoryItemL("itemdestroyalert", "Are you sure you want to destroy this item?"),

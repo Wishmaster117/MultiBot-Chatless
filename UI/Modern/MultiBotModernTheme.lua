@@ -23,6 +23,25 @@ function Theme.Paint(frame, background, border)
     frame:SetBackdropBorderColor(unpack(border or Theme.border))
 end
 
+-- Artwork-bearing panels keep the original game/addon texture. A
+-- full-opacity backdrop competes with the existing BACKGROUND texture;
+-- use only an edge and explicitly place the image inside that edge.
+function Theme.PaintArtworkPanel(frame, tint)
+    if not frame then return end
+    frame:SetBackdrop({edgeFile=Theme.white,edgeSize=1,
+        insets={left=1,right=1,top=1,bottom=1}})
+    frame:SetBackdropBorderColor(unpack(Theme.border))
+    local art=frame.texture
+    if not art then return end
+    art:ClearAllPoints()
+    art:SetPoint("TOPLEFT",frame,"TOPLEFT",1,-1)
+    art:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-1,1)
+    art:SetDrawLayer("ARTWORK")
+    art:SetAlpha(1)
+    art:SetVertexColor(unpack(tint or {1,1,1,1}))
+    art:Show()
+end
+
 function Theme.Color(label, color)
     label:SetTextColor(unpack(color or Theme.text))
 end
@@ -97,4 +116,170 @@ function Theme.StatusDot(parent, x, y, size)
         for _, strip in ipairs(strips) do strip:SetTexture(r,g,b,a or 1) end
     end
     return dot
+end
+
+-- Class-colour only the actual character name, not the localized title.
+function Theme.TalentTitle(text, name, class)
+    if type(text)~="string" or type(name)~="string" or name=="" or type(class)~="string" then return text end
+    local color=RAID_CLASS_COLORS and RAID_CLASS_COLORS[class:upper():gsub("[%s_]","")]
+    if not color or type(color.r)~="number" or type(color.g)~="number" or type(color.b)~="number" then return text end
+    local first,last,offset=nil,nil,1
+    while true do
+        local a,b=text:find(name,offset,true)
+        if not a then break end
+        first,last,offset=a,b,b+1
+    end
+    if not first then return text end
+    local function byte(v) return math.floor(math.max(0,math.min(1,v))*255+0.5) end
+    local rgb=string.format("%02x%02x%02x",byte(color.r),byte(color.g),byte(color.b))
+    return text:sub(1,first-1).."|cff"..rgb..name.."|r"..text:sub(last+1)
+end
+
+-- Own a separate header strip above each existing tree; never move its grid.
+function Theme.SkinTalentTreeHeader(tree)
+    if not tree or not tree.texts or not tree.texts.Title then return end
+    if tree.__mbModernHeader then return end
+    local header=CreateFrame("Frame",nil,tree)
+    header:SetPoint("BOTTOMLEFT",tree,"TOPLEFT",0,2)
+    header:SetPoint("BOTTOMRIGHT",tree,"TOPRIGHT",0,2)
+    header:SetHeight(21)
+    Theme.Paint(header,Theme.panel,Theme.border)
+    local title=tree.texts.Title
+    title:SetParent(header)
+    title:ClearAllPoints()
+    title:SetPoint("TOPLEFT",header,"TOPLEFT",3,-1)
+    title:SetPoint("BOTTOMRIGHT",header,"BOTTOMRIGHT",-3,1)
+    title:SetJustifyH("CENTER")
+    title:SetJustifyV("MIDDLE")
+    local path,_,flags=GameFontHighlight:GetFont()
+    if path then title:SetFont(path,12,flags or "") end
+    Theme.Color(title,Theme.text)
+    tree.__mbModernHeader=header
+end
+
+-- Reuse the original clickable tab button, but discard all legacy ChatFrame
+-- art. No second button, no extra hit target, no change to OnClick actions.
+function Theme.SetTalentTabVisual(button, active)
+    if not button or not button.__mbModernTalentTab then return end
+    button.__mbTalentSelected=active==true
+    button:SetBackdropColor(unpack(active and Theme.hover or Theme.row))
+    button:SetBackdropBorderColor(unpack(active and Theme.nc or Theme.border))
+    Theme.Color(button.text,active and Theme.text or Theme.muted)
+end
+
+function Theme.SkinTalentTab(tabFrame,button)
+    if not tabFrame or not button or not button.text or button.__mbModernTalentTab then return end
+    for _,texture in ipairs(tabFrame.__mbLegacyArt or {}) do texture:Hide() end
+    tabFrame:SetHeight(26)
+    button:ClearAllPoints()
+    button:SetAllPoints(tabFrame)
+    Theme.Paint(button,Theme.row,Theme.border)
+    button.text:ClearAllPoints()
+    button.text:SetPoint("TOPLEFT",button,"TOPLEFT",3,-1)
+    button.text:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-3,1)
+    button.text:SetJustifyH("CENTER")
+    button.text:SetJustifyV("MIDDLE")
+    local path,_,flags=GameFontHighlight:GetFont()
+    if path then button.text:SetFont(path,11,flags or "") end
+    button.__mbModernTalentTab=true
+    button:SetScript("OnEnter",function(self)
+        self:SetBackdropColor(unpack(Theme.hover))
+    end)
+    button:SetScript("OnLeave",function(self)
+        Theme.SetTalentTabVisual(self,self.__mbTalentSelected)
+    end)
+    Theme.SetTalentTabVisual(button,false)
+end
+
+-- Skin just the one audited AceGUI Window instance. Keep its actual container,
+-- positioning, close callback and talent/glyph child frames intact.
+function Theme.SkinWindowHost(window, width, height, options)
+    options=options or {}
+    if not window or not window.frame or not window.content or not window.titletext
+        or not window.closebutton or not window.title then return false end
+    if window.__mbModernSkin then return true end
+    local W=MultiBot.ModernWidgets
+    if not W or type(W.Button)~="function" then return false end
+    local frame=window.frame
+    local oldArt={
+        ["interface\\paperdollinfoframe\\ui-gearmanager-title-background"]=true,
+        ["interface\\tooltips\\ui-tooltip-background"]=true,
+        ["interface\\paperdollinfoframe\\ui-gearmanager-border"]=true,
+    }
+    for _,region in ipairs({frame:GetRegions()}) do
+        if region:GetObjectType()=="Texture" then
+            local file=region:GetTexture()
+            if type(file)=="string" and oldArt[file:lower():gsub("[/\\]+","\\"):gsub("%.blp$","")] then
+                region:Hide()
+            end
+        end
+    end
+    -- Keep 10 UI units below the title separator (bottom y=-30).
+    -- Preserve larger caller-specific spaces for tabs/tree headers and grow
+    -- the host by the added space, rather than reducing the usable content.
+    local footer=options.footer or 0
+    local padding,top,bottom=options.padding or 12,options.top or 32,options.bottom or 13
+    local headerGap=math.max(options.headerGap or 0,40-top)
+    window:SetHeight(height+footer+headerGap)
+    window.content:ClearAllPoints()
+    window.content:SetPoint("TOPLEFT",frame,"TOPLEFT",padding,-top-headerGap)
+    window.content:SetPoint("BOTTOMRIGHT",frame,"BOTTOMRIGHT",-padding,bottom+footer)
+    Theme.RoundWindow(frame,width,height+footer+headerGap,8)
+    Theme.Block(frame,1,-29,width-2,1,Theme.border)
+    frame:SetClampedToScreen(true)
+    local title=window.titletext
+    local path,_,flags=GameFontHighlight:GetFont()
+    if path then title:SetFont(path,14,flags or "") end
+    title:ClearAllPoints()
+    title:SetPoint("TOPLEFT",frame,"TOPLEFT",12,-5)
+    title:SetPoint("BOTTOMRIGHT",frame,"TOPRIGHT",-38,-27)
+    title:SetJustifyH("LEFT")
+    Theme.Color(title,Theme.muted)
+    local originalTitle=window.SetTitle
+    window.SetTitle=function(self,text)
+        local name,class
+        if options.identity then name,class=options.identity() end
+        originalTitle(self,Theme.TalentTitle(text,name,class))
+    end
+    window.title:ClearAllPoints()
+    window.title:SetPoint("TOPLEFT",frame,"TOPLEFT",1,-1)
+    window.title:SetPoint("BOTTOMRIGHT",frame,"TOPRIGHT",-33,-29)
+    window.closebutton:Hide()
+    local close=W.Button(frame,"X",width-30,-3,25,24,function()
+        if options.close then options.close() else window:Hide() end
+    end,13)
+    close:SetFrameLevel(frame:GetFrameLevel()+5)
+    window.__mbModernSkin=true
+    return true
+end
+
+
+function Theme.SkinTalentHost(window,width,height)
+    return Theme.SkinWindowHost(window,width,height,{footer=34,headerGap=16,
+        identity=function()
+            local talent=MultiBot.talent
+            return talent and talent.name,talent and talent.class
+        end})
+end
+
+function Theme.IsModern()
+    return MultiBot.Modern and type(MultiBot.Modern.GetMode)=="function"
+        and MultiBot.Modern.GetMode()=="modern"
+end
+
+function Theme.BotIdentity(name)
+    local bar=MultiBot.frames and MultiBot.frames.MultiBar
+    local units=bar and bar.frames and bar.frames.Units
+    local item=units and units.buttons and units.buttons[name]
+    if item and type(item.class)=="string" then return name,item.class end
+    local detail=type(MultiBot.GetCachedBridgeDetail)=="function" and name
+        and MultiBot.GetCachedBridgeDetail(name)
+    return name,detail and detail.className
+end
+
+-- Construct native, template-free buttons with the shared theme. The caller
+-- continues to own enable/disable, click handlers and selected state.
+function Theme.SetActionVisual(button,selected)
+    if not button or not button._mbLabel then return end
+    button:SetSelected(selected==true)
 end

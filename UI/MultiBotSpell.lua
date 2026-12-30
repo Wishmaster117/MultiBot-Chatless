@@ -40,8 +40,8 @@ MultiBot.beginSpellbookCollection = function(pName)
 
 	for key in pairs(tSpellbook.spells) do tSpellbook.spells[key] = nil end
 	MultiBot.spells[pName] = {}
-	if(tSpellbook.setTitle) then tSpellbook:setTitle(tWindowTitle) end
 	tSpellbook.name = pName
+	if(tSpellbook.setTitle) then tSpellbook:setTitle(tWindowTitle) end
 	tSpellbook.index = 0
 	tSpellbook.filterIgnored = false
 	tSpellbook.from = 1
@@ -91,7 +91,11 @@ MultiBot.setSpell = function(pIndex, pSpell, pName)
 		tOverlay.buttons["C" .. tIndex].ignorePending = false
 		tOverlay.buttons["S" .. tIndex].doShow()
 		tOverlay.buttons["C" .. tIndex].doShow()
-		--tOverlay.texts["T" .. tIndex]:Show()
+        local theme=MultiBot.ModernTheme
+        if theme and theme.IsModern() then
+            tOverlay.setText("T"..tIndex,pSpell[2] or "")
+            tOverlay.texts["T"..tIndex]:Show()
+        end
 		tOverlay.texts["R" .. tIndex]:Show()
 		tOverlay.buttons["C" .. tIndex]:SetChecked(MultiBot.spells[pName][pSpell[1]])
 		tOverlay.buttons["C" .. tIndex].doClick = function(pButton)

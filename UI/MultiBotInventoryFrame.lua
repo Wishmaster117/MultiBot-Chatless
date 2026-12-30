@@ -346,6 +346,11 @@ local function addSimpleBackdrop(frame, bgAlpha)
     if not frame or not frame.SetBackdrop then
         return
     end
+    local theme=MultiBot.ModernTheme
+    if theme and theme.IsModern() then
+        theme.Paint(frame,theme.panel,theme.border)
+        return
+    end
 
     frame:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
@@ -518,6 +523,15 @@ local function retryExactMetadata(view, items, snapshot)
     MultiBot.TimerAfter(delay, retry)
 end
 
+-- Group frames and item buttons share the same scroll child. Decoration
+-- must never cover the item artwork, even when Raise()/pool reuse rebases levels.
+local function skinInventoryGroup(frame, theme)
+    frame:SetBackdrop({edgeFile=theme.white,edgeSize=1,
+        insets={left=1,right=1,top=1,bottom=1}})
+    frame:SetBackdropBorderColor(unpack(theme.border))
+    if frame.title then theme.Color(frame.title,theme.nc) end
+end
+
 local function makeItemsContainer(parent, scrollChild)
     local items = {
         host = parent,
@@ -610,6 +624,10 @@ local function makeItemsContainer(parent, scrollChild)
         frame.title:SetPoint("TOPLEFT", frame, "TOPLEFT", 8, -6)
         frame.title:SetJustifyH("LEFT")
         frame.title:SetText("")
+        local theme=MultiBot.ModernTheme
+        if theme and theme.IsModern() then
+            skinInventoryGroup(frame,theme)
+        end
 
         self.visualGroupFrames[groupKey] = frame
         return frame
@@ -853,8 +871,35 @@ local function makeItemsContainer(parent, scrollChild)
         self.child:SetHeight(height)
     end
 
+    function items:syncModernLayers()
+        local theme=MultiBot.ModernTheme
+        if not theme or not theme.IsModern() then return end
+        local scroll=self.child:GetParent()
+        local function level(frame,value)
+            if frame:GetFrameLevel()~=value then frame:SetFrameLevel(value) end
+        end
+        -- Keep the local hierarchy coherent after showing/raising the host
+        -- and after new groups are created following the pooled item buttons.
+        if scroll then
+            level(scroll,self.host:GetFrameLevel()+1)
+            level(self.child,scroll:GetFrameLevel()+1)
+        end
+        local base=self.child:GetFrameLevel()
+        for _,frame in pairs(self.visualGroupFrames) do
+            level(frame,base+1)
+        end
+        for _,button in pairs(self.buttons) do
+            level(button,base+3)
+            if button.__mbInventoryButtonKind=="EMPTY" and not button.__mbModernEmptySlot then
+                theme.Paint(button,theme.window,theme.border)
+                button.__mbModernEmptySlot=true
+            end
+        end
+    end
+
     function items:updateLayout()
         self:refreshLayoutMetrics()
+        self:syncModernLayers()
 
         local groups = self.visualGroups or {}
         if #groups > 0 then
@@ -1331,6 +1376,9 @@ local function setInventoryBotName(botName)
         return
     end
 
+    if inventory.name~=(botName or "") and inventory.__mbDestroyConfirm then
+        inventory.__mbDestroyConfirm:Close()
+    end
     inventory.name = botName or ""
 
     if MultiBot.inventoryBuybackFrame and MultiBot.inventoryBuybackFrame.botName ~= "" and
@@ -1368,7 +1416,7 @@ local function requestInventoryForBot(botName)
     return MultiBot.RequestInventoryRefresh(botName)
 end
 
-MultiBot.RequestBotInventory = function(botName)
+MultiBot.RequestBotInventory = function(botName, focusExisting)
     if not botName or botName == "" then
         return false
     end
@@ -1379,7 +1427,7 @@ MultiBot.RequestBotInventory = function(botName)
     end
 
     if inventory and inventory.requestBotInventory then
-        return inventory:requestBotInventory(botName)
+        return inventory:requestBotInventory(botName, focusExisting)
     end
 
     return requestInventoryForBot(botName)
@@ -1401,7 +1449,23 @@ end
 local function openInventoryWindow()
     local inventory = MultiBot.inventory
     if inventory and inventory.window then
+        local theme,widgets=MultiBot.ModernTheme,MultiBot.ModernWidgets
+        if theme and widgets and theme.IsModern() and not inventory.window.__mbModernSkin then
+            if theme.SkinWindowHost(inventory.window,INVENTORY_WINDOW_DEFAULTS.width,INVENTORY_WINDOW_DEFAULTS.height,
+                {padding=10,top=30,bottom=10,headerGap=10,close=closeInventoryWindow,identity=function() return theme.BotIdentity(inventory.name) end}) then
+                for _,panel in ipairs({inventory.root,inventory.leftPanel,inventory.itemsPanel,inventory.containerBar}) do
+                    theme.Paint(panel,theme.panel,theme.border)
+                end
+                for _,group in pairs(inventory.frames.Items.visualGroupFrames or {}) do
+                    skinInventoryGroup(group,theme)
+                end
+                widgets.SkinScrollFrame(inventory.scrollFrame,inventory.itemsPanel)
+                theme.Color(inventory.modeValueLabel,theme.nc)
+                inventory.window:SetTitle(getInventoryWindowTitle(inventory.name))
+            end
+        end
         inventory.window:Show()
+        inventory.frames.Items:syncModernLayers()
         syncInventoryButtonState(true)
     end
 end
@@ -1424,18 +1488,50 @@ local function openInspectForInventoryBot(botName)
     return MultiBot.RequestUnitInspection(unit)
 end
 
-local function prepareInventoryForBot(botName, refreshOnly)
+local function raiseModernInventory(inventory)
+    local theme=MultiBot.ModernTheme
+    if not theme or not theme.IsModern() or not inventory or not inventory.window then return end
+    local frame=inventory.window.frame
+    local strata=frame:GetFrameStrata()
+    -- The modern card is DIALOG; preserve any already higher user strata.
+    if strata~="DIALOG" and strata~="FULLSCREEN" and strata~="FULLSCREEN_DIALOG" and strata~="TOOLTIP" then
+        strata="DIALOG"
+    end
+    -- Reuse the addon's combat-safe promotion helper; no global strata change.
+    if MultiBot.PromoteFrame then MultiBot.PromoteFrame(frame,strata) end
+    if not InCombatLockdown() and frame.Raise then frame:Raise() end
+    inventory.frames.Items:syncModernLayers()
+end
+
+local function prepareInventoryForBot(botName, refreshOnly, focusExisting)
     if not botName or botName == "" then
         return false
     end
 
     local inventory = MultiBot and MultiBot.inventory or nil
     local previousBotName = inventory and inventory.name or ""
+    local theme=MultiBot.ModernTheme
+    local modern=theme and theme.IsModern()
+    -- A second card click while the same view is already loading or ready
+    -- is a focus action, not another GET. Explicit refresh routes remain intact.
+    if modern and focusExisting and not refreshOnly and inventory
+        and previousBotName==botName and inventory:IsVisible() then
+        local active=MultiBot.bridge and MultiBot.bridge.inventoryExactActive
+        local snapshot=inventory.exactSnapshot
+        if (type(active)=="table" and active.botName==botName)
+            or (type(snapshot)=="table" and snapshot.botName==botName) then
+            raiseModernInventory(inventory)
+            return true
+        end
+    end
 
     disableOtherInventoryButtons(botName)
     setInventoryBotName(botName)
     openInventoryWindow()
-    if not refreshOnly then openInspectForInventoryBot(botName) end
+    if not refreshOnly then
+        openInspectForInventoryBot(botName)
+        if modern then raiseModernInventory(inventory) end
+    end
 
     if inventory and previousBotName ~= botName then
         inventory.pendingLootBot = nil
@@ -1677,9 +1773,16 @@ local function ensureInventoryBuybackFrame()
     registerInventoryEscapeClose(window, "Buyback")
 
     local frame = window
+    local theme=MultiBot.ModernTheme
+    if theme and theme.IsModern() then
+        theme.SkinWindowHost(window,520,410,{padding=10,top=30,bottom=10,
+            identity=function() return theme.BotIdentity(frame.botName) end})
+    end
     local content = window.content
-    content:SetPoint("TOPLEFT", window.frame, "TOPLEFT", 10, -30)
-    content:SetPoint("BOTTOMRIGHT", window.frame, "BOTTOMRIGHT", -10, 10)
+    if not window.__mbModernSkin then
+        content:SetPoint("TOPLEFT", window.frame, "TOPLEFT", 10, -30)
+        content:SetPoint("BOTTOMRIGHT", window.frame, "BOTTOMRIGHT", -10, 10)
+    end
 
     frame.root = CreateFrame("Frame", nil, content)
     frame.root:SetAllPoints(content)
@@ -2191,6 +2294,7 @@ local function createInventoryContent(window)
         root = root,
         leftPanel = leftPanel,
         itemsPanel = itemsPanel,
+        scrollFrame = scrollFrame,
         items = items,
         containerBar = containerBar,
         containerButtons = containerButtons,
@@ -2251,6 +2355,9 @@ function MultiBot.InitializeInventoryFrame()
         __aceInitialized = true,
         window = window,
         root = content.root,
+        leftPanel = content.leftPanel,
+        itemsPanel = content.itemsPanel,
+        scrollFrame = content.scrollFrame,
         buttons = content.buttons,
         frames = { Items = content.items },
         texts = { Title = content.modeLabel },
@@ -2802,8 +2909,8 @@ function MultiBot.InitializeInventoryFrame()
         return inventory
     end
 
-    function inventory:requestBotInventory(botName)
-        return prepareInventoryForBot(botName)
+    function inventory:requestBotInventory(botName, focusExisting)
+        return prepareInventoryForBot(botName, nil, focusExisting)
     end
 
     function inventory:refresh(delay, botName)

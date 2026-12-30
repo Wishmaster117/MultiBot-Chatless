@@ -70,11 +70,33 @@ local function ilvlText(value) return value == 0 and words.unlimited or tostring
 local function notify(message)
   if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff33ff99MultiBot|r " .. message) end
 end
+local function modernTheme()
+  local theme=MultiBot.ModernTheme
+  return theme and theme.IsModern() and theme or nil
+end
+local function hidePlan()
+  if A.confirm then A.confirm:Close() end
+  StaticPopup_Hide(popup)
+end
+local function hideAlert()
+  if A.alert then A.alert:Close() end
+  StaticPopup_Hide(alertPopup)
+end
+local function playerDead()
+  return UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")
+end
 local function showInitialAlert(message)
   local text = A.name and A.name ~= "" and (A.name .. "\n\n" .. message) or message
-  StaticPopup_Hide(alertPopup)
-  local dialog = StaticPopup_Show(alertPopup, text)
-  if not dialog then notify(message) end
+  hideAlert()
+  if modernTheme() then
+    if not A.alert then
+      A.alert=MultiBot.ModernWidgets.ConfirmDialog(UIParent,{width=450,height=230,alert=true,strata="FULLSCREEN_DIALOG"})
+    end
+    A.alert:Open(words.title,text,"",_G.OKAY or "OK",nil,nil,false)
+  else
+    local dialog = StaticPopup_Show(alertPopup, text)
+    if not dialog then notify(message) end
+  end
 end
 local function status(message)
   A.message = message
@@ -90,11 +112,17 @@ local function refresh()
   setEnabled(A.frame.reset, free)
   for i, button in ipairs(A.frame.modes) do
     setEnabled(button, free)
-    button:SetAlpha(A.mode == modes[i] and 1 or 0.55)
+    if button._mbLabel then
+      button:SetSelected(A.mode == modes[i])
+      button:SetAlpha(free and 1 or 0.45)
+    else button:SetAlpha(A.mode == modes[i] and 1 or 0.55) end
   end
   for value, button in ipairs(A.frame.qualities) do
     setEnabled(button, free and A.mode == "QUALITY" and value <= (A.qualityCap or 0))
-    button:SetAlpha(A.quality == value and 1 or 0.55)
+    if button._mbLabel then
+      button:SetSelected(A.mode=="QUALITY" and A.quality==value)
+      button:SetAlpha(free and A.mode=="QUALITY" and value <= (A.qualityCap or 0) and 1 or 0.45)
+    else button:SetAlpha(A.quality == value and 1 or 0.55) end
   end
   -- EditBox has no Enable/Disable on the 3.3.5 client.
   A.frame.ilvl:EnableMouse(free and A.mode == "ILVL" and true or false)
@@ -104,7 +132,7 @@ end
 local function failure(reason, uncertain)
   local initialInfo = A.initialInfo == true or (A.pending and A.pending.kind == "AUTOGEAR_INFO")
   A.pending, A.ready, A.initialInfo = nil, nil, nil
-  StaticPopup_Hide(popup)
+  hidePlan()
   if initialInfo and A.frame and A.frame:IsShown() then A.frame:Hide() end
   status(uncertain and words.unknown or string.format(words.failed, reasons[reason] or words.unavailable))
   refresh()
@@ -162,9 +190,14 @@ function A.Tick()
       notify(A.message)
     end
   end
+  if A.ready and A.confirm and (playerDead() or A.ready.generation~=generation() or not available()) then
+    local plan=A.ready
+    hidePlan()
+    A.Cancel(plan)
+  end
   if A.ready and now() >= A.ready.deadline then
     A.ready = nil
-    StaticPopup_Hide(popup)
+    hidePlan()
     status(words.expired)
     refresh()
   end
@@ -176,15 +209,16 @@ function A.OnDisconnect()
     failure("UNAVAILABLE", wasApplying)
   else
     A.ready, A.initialInfo = nil, nil
-    StaticPopup_Hide(popup)
+    hidePlan()
     if A.frame then status(words.unavailable); refresh() end
   end
 end
 function A.Cancel(plan)
-  if A.ready == plan then A.ready = nil; status(words.ready); refresh() end
+  if A.ready == plan then A.ready = nil; if A.confirm then A.confirm:Close() end; status(words.ready); refresh() end
 end
 function A.Apply(plan)
   if not plan or plan ~= A.ready or A.pending then return end
+  if A.confirm then A.confirm:Close() end
   if plan.generation ~= generation() or now() >= plan.deadline or not available() then
     A.ready = nil; status(words.expired); refresh(); return
   end
@@ -230,7 +264,7 @@ function A.HandleMessage(opcode, payload)
   A.pending = nil
   if opcode == "AUTOGEAR_INFO" then
     A.initialInfo = nil
-    StaticPopup_Hide(alertPopup)
+    hideAlert()
     A.qualityCap, A.ilvlCap = first, second
     A.quality = math.min(3, first)
     A.frame.limits:SetText(string.format(words.limits, qualityText(first), ilvlText(second)))
@@ -240,9 +274,24 @@ function A.HandleMessage(opcode, payload)
     pending.deadline = now() + 20
     A.ready = pending
     local text = string.format(words.confirm, pending.name, qualityText(first), ilvlText(second), pending.reset and words.reset_note or words.normal)
-    StaticPopupDialogs[popup].button1 = pending.reset and words.accept_reset or words.accept
-    local dialog = StaticPopup_Show(popup, text, nil, pending)
-    if not dialog then A.ready = nil; status(words.expired) end
+    local acceptText=pending.reset and words.accept_reset or words.accept
+    if modernTheme() then
+      if playerDead() or not A.frame or not A.frame:IsShown() then
+        A.Cancel(pending)
+      else
+        if not A.confirm then
+          A.confirm=MultiBot.ModernWidgets.ConfirmDialog(A.frame,{width=450,height=235})
+        end
+        A.confirm:Open(words.title,text,words.cancel,acceptText,function()
+          if playerDead() or not A.frame:IsShown() then A.Cancel(pending); return end
+          A.Apply(pending)
+        end,function() A.Cancel(pending) end,pending.reset)
+      end
+    else
+      StaticPopupDialogs[popup].button1 = acceptText
+      local dialog = StaticPopup_Show(popup, text, nil, pending)
+      if not dialog then A.ready = nil; status(words.expired) end
+    end
   else
     A.frame.reset:SetChecked(false)
     status(string.format(words.completed, first, second))
@@ -274,6 +323,8 @@ local function getAceGUI()
 end
 local function addSimpleBackdrop(frame, bgAlpha)
   if not frame or not frame.SetBackdrop then return end
+  local theme=modernTheme()
+  if theme then theme.Paint(frame); return end
   frame:SetBackdrop({
     bgFile="Interface\\Buttons\\WHITE8x8",
     edgeFile="Interface\\Tooltips\\UI-Tooltip-Border",
@@ -292,6 +343,7 @@ local function label(parent, text, x, y, width, height)
   return font
 end
 local function button(parent, text, x, y, width, click)
+  if modernTheme() then return MultiBot.ModernWidgets.Button(parent,text,x,y,width,24,click,11) end
   local result = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
   result:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
   result:SetWidth(width); result:SetHeight(24); result:SetText(text); result:SetScript("OnClick", click)
@@ -314,10 +366,17 @@ local function createPanel()
   window:SetCallback("OnClose", function(widget) widget:Hide() end)
   local frame = window.frame
   A.frame = frame
+  local theme=modernTheme()
+  if theme then
+    theme.SkinWindowHost(window,520,500,{padding=10,top=30,bottom=10,
+      identity=function() return theme.BotIdentity(A.name) end})
+  end
   frame.content = window.content
-  frame.content:ClearAllPoints()
-  frame.content:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -30)
-  frame.content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 10)
+  if not window.__mbModernSkin then
+    frame.content:ClearAllPoints()
+    frame.content:SetPoint("TOPLEFT", frame, "TOPLEFT", 10, -30)
+    frame.content:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -10, 10)
+  end
   local root = CreateFrame("Frame", nil, frame.content)
   root:SetAllPoints(frame.content); addSimpleBackdrop(root, 0.90)
   local limitsPanel = CreateFrame("Frame", nil, root)
@@ -353,12 +412,30 @@ local function createPanel()
   settingsPanel:SetPoint("BOTTOMRIGHT", root, "BOTTOMRIGHT", -8, 8)
   addSimpleBackdrop(settingsPanel, 0.55)
   label(settingsPanel, words.ilvl .. " (6-99999)", 12, -17, 220)
-  frame.ilvl = CreateFrame("EditBox", nil, settingsPanel, "InputBoxTemplate")
+  if theme then
+    frame.ilvl=CreateFrame("EditBox",nil,settingsPanel)
+    theme.Paint(frame.ilvl,theme.window,theme.border)
+    frame.ilvl:SetFontObject(GameFontHighlightSmall)
+    frame.ilvl:SetTextInsets(7,7,0,0)
+  else
+    frame.ilvl=CreateFrame("EditBox",nil,settingsPanel,"InputBoxTemplate")
+  end
   frame.ilvl:SetWidth(100); frame.ilvl:SetHeight(24); frame.ilvl:SetPoint("TOPLEFT", settingsPanel, "TOPLEFT", 248, -11)
   frame.ilvl:SetAutoFocus(false); frame.ilvl:SetMaxLetters(5)
   frame.ilvl:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   frame.ilvl:SetScript("OnEnterPressed", function(self) self:ClearFocus(); A.Prepare() end)
-  frame.reset = CreateFrame("CheckButton", nil, settingsPanel, "UICheckButtonTemplate")
+  if theme then
+    frame.reset=CreateFrame("CheckButton",nil,settingsPanel)
+    theme.Paint(frame.reset,theme.window,theme.border)
+    local mark=frame.reset:CreateTexture(nil,"ARTWORK")
+    mark:SetTexture(theme.white)
+    mark:SetVertexColor(unpack(theme.nc))
+    mark:SetPoint("TOPLEFT",5,-5)
+    mark:SetPoint("BOTTOMRIGHT",-5,5)
+    frame.reset:SetCheckedTexture(mark)
+  else
+    frame.reset=CreateFrame("CheckButton",nil,settingsPanel,"UICheckButtonTemplate")
+  end
   frame.reset:SetWidth(26); frame.reset:SetHeight(26); frame.reset:SetPoint("TOPLEFT", settingsPanel, "TOPLEFT", 8, -44)
   label(settingsPanel, words.reset, 38, -51, 420)
   label(settingsPanel, words.note, 12, -82, 448, 42)
@@ -369,7 +446,7 @@ local function createPanel()
   table.insert(UISpecialFrames, "MultiBotAutogearOptionsFrame")
   frame:HookScript("OnHide", function(self)
     self.ilvl:ClearFocus()
-    A.ready = nil; StaticPopup_Hide(popup)
+    A.ready = nil; hidePlan()
     if A.pending and A.pending.kind ~= "AUTOGEAR_APPLY" then A.pending = nil; A.qualityCap = nil end
   end)
   window:Hide()
@@ -388,7 +465,7 @@ function A.Open(name)
   if not A.frame and not createPanel() then return false end
   if A.frame:IsShown() then A.frame:Hide() end
   A.ready = nil; A.initialInfo = true
-  StaticPopup_Hide(popup); StaticPopup_Hide(alertPopup)
+  hidePlan(); hideAlert()
   A.name, A.mode, A.quality, A.qualityCap, A.ilvlCap = name, "DEFAULT", 3, nil, nil
   A.frame.reset:SetChecked(false); A.frame.ilvl:SetText("200")
   if A.window and A.window.SetTitle then A.window:SetTitle(words.title .. " - " .. name) end

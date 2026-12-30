@@ -2842,7 +2842,7 @@ function Comm.RunRtiCommand(scope, target, command)
   return Comm.Send("RUN", "RTI~" .. scope .. "~" .. urlEncodeField(target) .. "~" .. token .. "~" .. urlEncodeField(command))
 end
 
-function Comm.RunCombatCommand(scope, target, command)
+function Comm.RunCombatCommand(scope, target, command, callback)
   local state = ensureBridgeState()
 
   if not state.connected then
@@ -2864,7 +2864,59 @@ function Comm.RunCombatCommand(scope, target, command)
   state.combatSeq = (tonumber(state.combatSeq) or 0) + 1
   local token = tostring(math.floor(safeNow() * 1000)) .. "-" .. tostring(state.combatSeq)
 
-  return Comm.Send("RUN", "COMBAT~" .. scope .. "~" .. urlEncodeField(target) .. "~" .. token .. "~" .. urlEncodeField(command))
+  -- Optional tracking only for individual wait commands from the modern card.
+  -- Existing callers keep the original boolean result and wire format.
+  local pending
+  if type(callback) == "function" then
+    if scope ~= "BOT" or target == "" or not string.match(command, "^wait for attack time %d+$")
+        or type(MultiBot.TimerAfter) ~= "function" then
+      return false
+    end
+    state.combatWaitRequests = state.combatWaitRequests or {}
+    if countTableEntries(state.combatWaitRequests) >= 40 then return false end
+    pending = { target = target, command = command, callback = callback }
+    state.combatWaitRequests[token] = pending
+  end
+  local sent = Comm.Send("RUN", "COMBAT~" .. scope .. "~" .. urlEncodeField(target) .. "~" .. token .. "~" .. urlEncodeField(command))
+  if pending then
+    if not sent then
+      state.combatWaitRequests[token] = nil
+    else
+      MultiBot.TimerAfter(15, function()
+        local bridge = ensureBridgeState()
+        if bridge.combatWaitRequests and bridge.combatWaitRequests[token] == pending then
+          bridge.combatWaitRequests[token] = nil
+          pending.callback({status = "timeout", reason = "TIMEOUT"})
+        end
+      end)
+    end
+  end
+  return sent
+end
+
+function Comm.HandleCombatWaitAck(payload, state)
+  local fields = splitFields(payload or "")
+  if #fields ~= 5 or fields[1] ~= "BOT" then return false end
+  local token = fields[3]
+  local pending = state.combatWaitRequests and state.combatWaitRequests[token]
+  if not pending or not isValidStateToken(token) then return false end
+  local target = urlDecodeFieldStrict(fields[2], 96, false)
+  local command = urlDecodeFieldStrict(fields[5], 96, false)
+  local executed = parseBoundedInteger(fields[4], 0, 1)
+  if not target or string.lower(target) ~= string.lower(pending.target)
+      or command ~= pending.command or executed == nil then return false end
+  state.combatWaitRequests[token] = nil
+  pending.callback({status = executed == 1 and "ok" or "failed", reason = executed == 1 and "OK" or "NO_BOT"})
+  return true
+end
+
+function Comm.HandleCombatWaitError(requestType, token, reason, state)
+  if requestType ~= "COMBAT" then return false end
+  local pending = state.combatWaitRequests and state.combatWaitRequests[token]
+  if not pending then return false end
+  state.combatWaitRequests[token] = nil
+  pending.callback({status = "error", reason = reason})
+  return true
 end
 
 local function validateStrategyMutationChanges(changes)
@@ -9064,6 +9116,8 @@ function Comm.MarkDisconnected(reason)
   state.autogearOptionsCapable = false
   if MultiBot.Autogear then MultiBot.Autogear.OnDisconnect() end
   state.connectionGeneration = state.connectionGeneration + 1
+  -- Invalidate optional UI tracking; a late ACK cannot revive a prior session.
+  state.combatWaitRequests = {}
   state.equipObserveCapable = false
   state.equipEventsCapable = false
   state.equipEventBatches = {}
@@ -15622,6 +15676,7 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
     state.lastError = nil
     debugPrint("ADDON:RX", "COMBAT_ACK", payload or "")
     Comm._ShowW3AExecutionAck("w3a.feedback.combat", payload)
+    Comm.HandleCombatWaitAck(payload, state)
     return true
   end
 
@@ -15795,6 +15850,8 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
         elseif Comm.HandleBotReleaseProtocolError(requestType, token, reason, state) then
           return true
         elseif Comm.HandleFormationProtocolError(requestType, token, reason, state) then
+          return true
+        elseif Comm.HandleCombatWaitError(requestType, token, reason, state) then
           return true
         elseif Comm.HandleSelfActionProtocolError(requestType, token, reason, state) then
           return true

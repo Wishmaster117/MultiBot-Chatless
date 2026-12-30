@@ -181,6 +181,42 @@ local classRows = {
     },
 }
 
+-- UI-04C1: native PaladinResistanceStrategyFactoryInternal siblings.
+-- Same seven canonical names in each scope; the native Engine removes the
+-- sibling strategies on activation. No client-side multi-command sequence.
+local paladinAuraNames = {
+    bspeed=true, rfire=true, rfrost=true, rshadow=true,
+    baoe=true, barmor=true, bcast=true,
+}
+local function isPaladinAura(class, data)
+    return class == "PALADIN" and paladinAuraNames[data[3]] == true
+        and ((data[2] == "N" and data[5] == "tips.paladin.naura.master")
+            or (data[2] == "C" and data[5] == "tips.paladin.caura.master"))
+end
+
+-- UI-04C2: native Paladin sibling families (factory keys and aliases).
+-- Healer DPS belongs to the non-sibling PaladinStrategyFactoryInternal;
+-- Tank Face is a generic independent strategy. Do not copy legacy
+-- presentation-only setDisable calls into server mutations.
+local paladinBlessingNames = {bsanc=true, bwisdom=true, bkings=true, bmight=true}
+local paladinRoleNames = {prot=true, tank=true, ret=true, dps=true, holy=true, heal=true, offheal=true}
+local assistNames = {["dps assist"]=true, ["dps aoe"]=true, ["tank assist"]=true}
+
+local function paladinRule(class, data)
+    if class ~= "PALADIN" then return false end
+    if isPaladinAura(class,data) then return true,paladinAuraNames end
+    local name,scope = data[3],data[2]
+    if scope == "N" and data[5] == "tips.paladin.seal.master" and paladinBlessingNames[name] then
+        return true,paladinBlessingNames
+    end
+    if scope == "C" then
+        if paladinRoleNames[name] then return true,paladinRoleNames end
+        if assistNames[name] then return true,assistNames end
+        if name == "healer dps" or name == "tank face" then return true end
+    end
+    return false
+end
+
 local function isSelf(item)
     local player = UnitName("player")
     return item and type(player) == "string" and string.lower(item.name) == string.lower(player)
@@ -254,16 +290,19 @@ function S.Groups(item,entry)
     for _,def in ipairs(self and selfCombat or combat) do
         addGroup(right,rightIndex,"modern.group_combat",def)
     end
-    if not self then
+    if not self and class ~= "PALADIN" then
         for _,def in ipairs(roles) do addGroup(right,rightIndex,"modern.group_role",def) end
     end
-    -- All class rows have an audited existing legacy control. Preserve the two
-    -- occurrences of a token when the EveryBar has different controls for it.
-    -- The exact class command was checked against the Bridge SELF allowlist.
-    -- This is a display catalogue only; new rows have no mutation route.
+    -- Paladin class rows contain the two assists; skip their duplicate generic
+    -- read-only rows above. Other classes keep the existing catalogue.
+    -- Only explicitly audited Paladin rules receive a structured route.
     for _,data in ipairs(classRows[class] or {}) do
         local def={id=class..":"..data[1],scope=data[2],name=data[3],
             labelKey=data[4],tokens=data[6]}
+        local enabled,family = paladinRule(class,data)
+        if enabled then
+            def.route,def.strictAck,def.exclusiveFamily = "strategy",true,family
+        end
         local groups,index=right,rightIndex
         if def.scope=="N" then groups,index=left,leftIndex end
         addGroup(groups,index,data[5],def)
@@ -272,7 +311,10 @@ function S.Groups(item,entry)
         local dpsTitle="tips."..class:lower()..".dps.master"
         for _,def in ipairs(dps) do
             local display=def
-            if self then display={id=def.id,name=def.name,scope=def.scope} end
+            if self then
+                display={id=def.id,name=def.name,scope=def.scope}
+                if class == "PALADIN" then display.route,display.strictAck = "strategy",true end
+            end
             addGroup(right,rightIndex,dpsTitle,display)
         end
     end
@@ -281,6 +323,28 @@ function S.Groups(item,entry)
     addOther(left,leftIndex,entry,"N")
     addOther(right,rightIndex,entry,"C")
     return left,right
+end
+-- Configuration is a projection of the audited catalogue, not a list of
+-- active server tokens. Keep implemented controls visible even when the
+-- current bot state or bridge does not allow mutation (CanChange handles it).
+function S.ConfigurationGroups(item)
+    local left,right = S.Groups(item)
+    local function configurable(groups)
+        local result = {}
+        for _,group in ipairs(groups) do
+            local rows = {}
+            for _,def in ipairs(group.rows) do
+                if def.route == "strategy" or def.route == "combat" then
+                    rows[#rows+1] = def
+                end
+            end
+            if #rows > 0 then
+                result[#result+1] = {title=group.title,rows=rows}
+            end
+        end
+        return result
+    end
+    return configurable(left),configurable(right)
 end
 local function find(item, id)
     local left,right = S.Groups(item)
@@ -299,6 +363,22 @@ function S.Active(def, entry)
         if MultiBot.hasStrategy(raw,token) then return true end
     end
     return false
+end
+-- Confirm activation only when the selected strategy is active and all
+-- sibling strategies in the native family are absent in the same scope.
+-- The selected role may be stored under its canonical name or legacy alias.
+-- Deactivation confirms only absence of the selected strategy.
+local function mutationMatches(p, entry)
+    if S.Active(p.def,entry) ~= p.expected then return false end
+    local family = p.def.exclusiveFamily
+    if not family or not p.expected then return true end
+    local own = {}
+    for _,token in ipairs(p.def.tokens or {p.def.name}) do own[token] = true end
+    local raw = scopeState(entry,p.def.scope)
+    for name in pairs(family) do
+        if not own[name] and MultiBot.hasStrategy(raw,name) then return false end
+    end
+    return true
 end
 local pending, messages = {}, {}
 local function key(item) return string.lower(item.name) end
@@ -333,7 +413,7 @@ function S.Update()
         elseif p.waitState then
             local entry = MultiBot.GetCachedBridgeState(p.name)
             if entry and entry ~= p.before and tonumber(entry.lastUpdateAt)
-                and tonumber(entry.lastUpdateAt) >= p.requestedAt and S.Active(p.def,entry) == p.expected then
+                and tonumber(entry.lastUpdateAt) >= p.requestedAt and mutationMatches(p,entry) then
                 finish(k,p,"mutation_confirmed")
             elseif GetTime() >= p.deadline then
                 finish(k,p,"mutation_unconfirmed")
@@ -355,6 +435,14 @@ function S.CanChange(item, def, entry)
     if not item or not entry or not def or not def.route or not bridge or bridge.connected ~= true
         or not comm or pending[key(item)] or busy(item)
         or S.Active(def,entry) == nil then return false end
+    if def.strictAck then
+        -- Require the framed state protocol and a recent authoritative entry.
+        -- UI-04B2A refreshes the selected bot after 15 seconds of staleness.
+        local stamp, now = tonumber(entry.lastUpdateAt), GetTime()
+        if bridge.capabilitiesResolved ~= true or bridge.stateFramingCapable ~= true
+            or not stamp or stamp > now or now-stamp > 20
+            or MultiBot.GetCachedBridgeState(item.name) ~= entry then return false end
+    end
     if isSelf(item) then
         return def.route=="strategy" and bridge.selfBotCapable==true and bridge.selfStrategyCapable==true
             and bridge.selfBotLastActive==true and type(comm.RunSelfStrategyCommand)=="function"
@@ -385,6 +473,14 @@ function S.Toggle(item, entry, id, wasActive)
     local function ack(result)
         if pending[k] ~= p then return end
         if type(result) ~= "table" or result.status ~= "ok" then
+            finish(k,p,"mutation_failed"); request(p); return
+        end
+        -- Comm already correlates tokens; insist on exactly one successful
+        -- BOT target, or the matching SELF scope, for a validated Paladin strategy.
+        if def.strictAck and (result.stateScope ~= def.scope
+            or (not p.self and (result.scope ~= "BOT"
+                or string.lower(tostring(result.target or "")) ~= k
+                or result.matched ~= 1 or result.succeeded ~= 1 or result.failed ~= 0))) then
             finish(k,p,"mutation_failed"); request(p); return
         end
         confirm()

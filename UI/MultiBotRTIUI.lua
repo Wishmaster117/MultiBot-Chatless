@@ -149,7 +149,7 @@ local function setButtonTexture(button, texture)
 end
 
 local function rememberBotRTISelection(botName, button, icon)
-    if not botName or botName == "" or not button or not icon or not icon.key or not icon.id then
+    if not botName or botName == "" or not icon or not icon.key or not icon.id then
         return
     end
 
@@ -160,8 +160,10 @@ local function rememberBotRTISelection(botName, button, icon)
         label = icon.label,
     }
 
-    button._mbRtiSelectedIcon = MultiBot.RTIBotSelections[botName]
-    setButtonTexture(button, raidIconTexture(icon.id))
+    if button then
+        button._mbRtiSelectedIcon = MultiBot.RTIBotSelections[botName]
+        setButtonTexture(button, raidIconTexture(icon.id))
+    end
 end
 
 local function clearBotRTISelection(botName, button, defaultTexture)
@@ -185,6 +187,44 @@ local function restoreBotRTISelection(botName, button, defaultTexture)
     end
 
     clearBotRTISelection(botName, button, defaultTexture)
+end
+
+-- Shared selection model: this is local intent, not an assignment sent to
+-- the server. RunStoredBotRTISelections remains the sole execution path
+-- for the existing bot-specific quick actions.
+function MultiBot.GetBotRTIOptions()
+    local result={}
+    for i,icon in ipairs(RTI_ATTACK_ICONS) do
+        result[i]={key=icon.key,id=icon.id,labelKey=icon.labelKey}
+    end
+    return result
+end
+
+function MultiBot.GetStoredBotRTI(botName)
+    local stored=MultiBot.RTIBotSelections and MultiBot.RTIBotSelections[botName]
+    if not stored then return nil end
+    for _,icon in ipairs(RTI_ATTACK_ICONS) do
+        if stored.key==icon.key and stored.id==icon.id then return icon.key end
+    end
+end
+
+function MultiBot.SetStoredBotRTI(botName,key)
+    if type(botName)~="string" or botName=="" or botName==UnitName("player") then return false end
+    local selected
+    if key~=nil then
+        for _,icon in ipairs(RTI_ATTACK_ICONS) do
+            if icon.key==key then selected=icon; break end
+        end
+        if not selected then return false end
+    end
+    local bar=MultiBot.frames and MultiBot.frames.MultiBar
+    local units=bar and bar.frames and bar.frames.Units
+    local frame=units and units.frames and units.frames[botName]
+    local button=frame and frame.getButton and frame.getButton("RTI")
+    if selected then rememberBotRTISelection(botName,button,selected)
+    else clearBotRTISelection(botName,button,rtiSelectorTexture()) end
+    updateBotRTIActionButton()
+    return true
 end
 
 local function hideDropdownMenu(menu, restoreCollapsedBars)

@@ -343,6 +343,7 @@ function MultiBot.InitializeTalentFrameModule()
         bgRight:SetHeight(32)
         bgRight:SetPoint("BOTTOMRIGHT", tabFrame, "BOTTOMRIGHT", 0, -4)
 
+        tabFrame.__mbLegacyArt = { bgLeft, bgMid, bgRight }
         return bgLeft, bgMid, bgRight
     end
 
@@ -352,6 +353,14 @@ function MultiBot.InitializeTalentFrameModule()
             return
         end
 
+        if MultiBot.talent.__mbModernSkin and tab.modernFrame then
+            local theme=MultiBot.ModernTheme
+            if tab.btn and tab.btn.text then
+                tab.btn.text:SetText(tab.btn.label or labelOverride or "")
+                theme.SetTalentTabVisual(tab.btn,isActive)
+            end
+            return
+        end
         local color = isActive and MultiBot.TalentTabColors.ACTIVE or MultiBot.TalentTabColors.INACTIVE
         if tab.left and tab.mid and tab.right then
             tab.left:SetVertexColor(color[1], color[2], color[3], color[4])
@@ -980,6 +989,41 @@ function MultiBot.InitializeTalentFrameModule()
             host:SetClipsChildren(false)
         end
 
+        local modern=MultiBot.Modern
+        local theme=MultiBot.ModernTheme
+        if modern and modern.GetMode()=="modern" and theme and type(theme.SkinTalentHost)=="function"
+            and theme.SkinTalentHost(window,hostDefaultWidth,hostDefaultHeight) then
+            MultiBot.talent.__mbModernSkin=true
+            local labels={
+                [MultiBot.TalentTabKeys.TALENTS]=MultiBot.L("modern.talent_short"),
+                [MultiBot.TalentTabKeys.GLYPHS]=MultiBot.L("modern.glyph_short"),
+                [MultiBot.TalentTabKeys.CUSTOM_TALENTS]=MultiBot.L("modern.custom_talent_short"),
+                [MultiBot.TalentTabKeys.CUSTOM_GLYPHS]=MultiBot.L("modern.custom_glyph_short"),
+            }
+            MultiBot.TalentTabDefaults.ACTIVE_LABEL=labels[MultiBot.TalentTabKeys.TALENTS]
+            MultiBot.TalentTabLabels.GLYPHS=labels[MultiBot.TalentTabKeys.GLYPHS]
+            MultiBot.TalentTabLabels.CUSTOM_TALENTS=labels[MultiBot.TalentTabKeys.CUSTOM_TALENTS]
+            MultiBot.TalentTabLabels.CUSTOM_GLYPHS=labels[MultiBot.TalentTabKeys.CUSTOM_GLYPHS]
+            for key,tab in pairs(MultiBot.talent.tabTextures) do
+                local tabFrame=MultiBot.talent.frames[key]
+                if tabFrame and tab.btn then
+                    theme.SkinTalentTab(tabFrame,tab.btn)
+                    tab.modernFrame=tabFrame
+                    if labels[key] then tab.btn.label=labels[key] end
+                end
+            end
+            MultiBot.talent.forEachTalentTree(function(_,tree)
+                theme.PaintArtworkPanel(tree,{0.28,0.32,0.37,1})
+                theme.SkinTalentTreeHeader(tree)
+                local title=tree.texts and tree.texts.Title
+                local text=title and title:GetText()
+                if type(text)=="string" then title:SetText((text:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""))) end
+            end)
+            local glyph=MultiBot.talent.frames[MultiBot.TalentTabGroups.GLYPH]
+            if glyph then
+                theme.PaintArtworkPanel(glyph,{0.75,0.78,0.82,1})
+            end
+        end
         MultiBot.talent.applyHostLayout(host)
         MultiBot.talent.activateHostTab(host, window, MultiBot.TalentTabStates.TALENTS)
 
@@ -1457,7 +1501,9 @@ function MultiBot.InitializeTalentFrameModule()
         MultiBot.talent.tabTextures[frameKey] = { textures = tabTextures, btn = tabButton }
 
         tabButton:SetScript("OnClick", function(_, mouseButton)
-            tabButton.text:SetPoint("CENTER", -1, 7)
+            if not tabButton.__mbModernTalentTab then
+                tabButton.text:SetPoint("CENTER", -1, 7)
+            end
 
             MultiBot.talent.resetBottomTabVisuals(frameKey, buttonLabel)
 
@@ -1780,7 +1826,9 @@ function MultiBot.InitializeTalentFrameModule()
     end
 
     function MultiBot.talent.updateTalentTreeTitle(pButton, pTab)
-	pTab.setText("Title", MultiBot.L("info.talent." .. pButton.getClass() .. pTab.id) .. " ("  .. pTab.value .. ")")
+	local title=MultiBot.L("info.talent." .. pButton.getClass() .. pTab.id)
+        if MultiBot.talent.__mbModernSkin then title=title:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","") end
+        pTab.setText("Title", title .. " (" .. pTab.value .. ")")
     end
 
     function MultiBot.talent.updateTalentValueFrame(pButton, tValue, allowZeroWhite)
@@ -1997,6 +2045,11 @@ function MultiBot.InitializeTalentFrameModule()
         local marker = MultiBot.talent.class .. treeIndex
         local tTab = MultiBot.talent.setGrid(MultiBot.talent.getTalentTreeFrame(treeIndex))
         tTab.setTexture("Interface\\AddOns\\MultiBot\\Textures\\Talent_" .. marker .. ".blp")
+        if MultiBot.talent.__mbModernSkin then
+            -- setTexture reanchors to the entire frame; restore the inset
+            -- and drawing layer on every class/tree rebuild.
+            MultiBot.ModernTheme.PaintArtworkPanel(tTab,{0.28,0.32,0.37,1})
+        end
         tTab.value, tTab.id = 0, treeIndex
 
         for j = 1, #arrowRows do
@@ -2024,7 +2077,9 @@ function MultiBot.InitializeTalentFrameModule()
             MultiBot.talent.addValue(tTab, j, talentData[2], talentData[3], rank, max)
         end
 
-        tTab.setText("Title", MultiBot.L("info.talent." .. marker) .. " (" .. tTab.value .. ")")
+        local title=MultiBot.L("info.talent." .. marker)
+        if MultiBot.talent.__mbModernSkin then title=title:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r","") end
+        tTab.setText("Title", title .. " (" .. tTab.value .. ")")
         return tTab
     end
 

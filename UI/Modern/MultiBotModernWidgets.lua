@@ -20,6 +20,7 @@ function W.Button(parent, text, x, y, width, height, callback, fontSize)
     local label = T.Label(frame, 0, 0, width, fontSize or 15, T.text, height)
     label:SetJustifyH("CENTER")
     label:SetText(text)
+    frame._mbLabel=label
     frame:SetScript("OnEnter", function(self)
         local enabled = self:IsEnabled()
         if enabled == 1 or enabled == true then self:SetBackdropColor(unpack(T.hover)) end
@@ -36,6 +37,8 @@ function W.Button(parent, text, x, y, width, height, callback, fontSize)
         self:SetAlpha(1)
     end)
     function frame:SetCaption(value) label:SetText(value) end
+    -- Preserve the native SetText interface used by legacy row renderers.
+    function frame:SetText(value) self:SetCaption(value) end
     function frame:SetSelected(value)
         self._mbSelected = value
         self:SetBackdropColor(unpack(value and T.hover or T.row))
@@ -43,6 +46,23 @@ function W.Button(parent, text, x, y, width, height, callback, fontSize)
     end
     frame:SetScript("OnClick", callback)
     return frame
+end
+
+-- Reusable labelled action: the existing button remains the sole hit target.
+function W.ToolAction(parent, text, icon, x, y, width, height, callback, danger)
+    local button=W.Button(parent,text,x,y,width,height,callback,12)
+    local texture=button:CreateTexture(nil,"ARTWORK")
+    texture:SetPoint("LEFT",9,0)
+    texture:SetSize(25,25)
+    texture:SetTexture("Interface\\Icons\\"..icon)
+    texture:SetTexCoord(0.07,0.93,0.07,0.93)
+    local label=button._mbLabel
+    label:ClearAllPoints()
+    label:SetPoint("LEFT",43,0)
+    label:SetWidth(width-51)
+    label:SetJustifyH("LEFT")
+    if danger then button:SetBackdropBorderColor(unpack(T.red)) end
+    return button
 end
 
 -- Fixed row pool: only visible rows are created. No ScrollFrame template,
@@ -273,4 +293,192 @@ function W.StrategyEditor(parent, x, y, width, title, tint, click)
         draw()
     end
     return p
+end
+
+-- Native scrolling surface without Blizzard scrollbar art. Preserve the
+-- ScrollFrame API and native range changes for all existing row renderers.
+-- Existing viewport stays in place. Replace only the named template scrollbar
+-- and scroll scripts on the audited MultiBot viewport, never a global template.
+function W.SkinScrollFrame(scroll,parent)
+    if scroll._mbSlider then return scroll end
+    local name=scroll:GetName()
+    local legacy=name and _G[name.."ScrollBar"]
+    if legacy then
+        legacy:Hide()
+        legacy:HookScript("OnShow",function(self) self:Hide() end)
+    end
+    local slider=CreateFrame("Slider",nil,parent)
+    slider:SetOrientation("VERTICAL")
+    slider:SetPoint("TOPLEFT",scroll,"TOPRIGHT",8,0)
+    slider:SetPoint("BOTTOMLEFT",scroll,"BOTTOMRIGHT",8,0)
+    slider:SetWidth(6)
+    slider:SetMinMaxValues(0,1)
+    slider:SetValueStep(1)
+    slider:EnableMouse(true)
+    T.Paint(slider,T.window,T.border)
+    local thumb=slider:CreateTexture(nil,"OVERLAY")
+    thumb:SetTexture(T.white)
+    thumb:SetVertexColor(unpack(T.muted))
+    thumb:SetSize(6,23)
+    slider:SetThumbTexture(thumb)
+    local syncing=false
+    local function sync()
+        if syncing then return end
+        syncing=true
+        local range=math.max(0,scroll:GetVerticalScrollRange() or 0)
+        local offset=math.max(0,math.min(range,scroll:GetVerticalScroll() or 0))
+        slider:SetMinMaxValues(0,math.max(1,range))
+        slider:SetValue(offset)
+        if range>0 then slider:Show() else slider:Hide() end
+        if scroll:GetVerticalScroll()~=offset then scroll:SetVerticalScroll(offset) end
+        syncing=false
+    end
+    slider:SetScript("OnValueChanged",function(_,value)
+        if not syncing then scroll:SetVerticalScroll(value) end
+    end)
+    scroll:SetScript("OnScrollRangeChanged",sync)
+    scroll:SetScript("OnVerticalScroll",sync)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel",function(self,delta)
+        local range=self:GetVerticalScrollRange() or 0
+        self:SetVerticalScroll(math.max(0,math.min(range,self:GetVerticalScroll()-delta*48)))
+    end)
+    slider:Hide()
+    scroll._mbSlider=slider
+    sync()
+    return scroll
+end
+
+function W.ScrollFrame(parent,name)
+    return W.SkinScrollFrame(CreateFrame("ScrollFrame",name,parent),parent)
+end
+
+-- Preserve the actual button, its font string, native enable/disable, click
+-- registration, tooltip and callbacks. Only replace template art.
+function W.SkinNativeButton(button)
+    if not button or button.__mbModernNativeButton then return end
+    button.__mbModernNativeButton=true
+    for _,region in ipairs({button:GetRegions()}) do
+        if region:GetObjectType()=="Texture" then
+            local file=region:GetTexture()
+            if type(file)=="string" and file:lower():find("ui-panel-button",1,true) then
+                region:SetAlpha(0)
+            end
+        end
+    end
+    button:SetNormalTexture("")
+    button:SetPushedTexture("")
+    button:SetDisabledTexture("")
+    button:SetHighlightTexture(T.white,"BLEND")
+    local highlight=button:GetHighlightTexture()
+    if highlight then highlight:SetVertexColor(0.55,0.82,0.74,0.12) end
+    T.Paint(button,T.row,T.border)
+    local label=button:GetFontString()
+    if label then
+        local path,_,flags=GameFontHighlight:GetFont()
+        if path then label:SetFont(path,11,flags or "") end
+        label:ClearAllPoints()
+        label:SetPoint("TOPLEFT",button,"TOPLEFT",3,-1)
+        label:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-3,1)
+        label:SetJustifyH("CENTER")
+        label:SetJustifyV("MIDDLE")
+    end
+    local function sync(self)
+        local enabled=self:IsEnabled()
+        enabled=enabled==true or enabled==1
+        self:SetBackdropColor(unpack(enabled and T.row or T.panel))
+        if label then T.Color(label,enabled and T.text or T.muted) end
+    end
+    if button.HasScript and button:HasScript("OnEnable") then button:HookScript("OnEnable",sync) end
+    if button.HasScript and button:HasScript("OnDisable") then button:HookScript("OnDisable",sync) end
+    sync(button)
+end
+
+function W.SkinNativeCheck(check)
+    if not check or check.__mbModernNativeCheck then return end
+    check.__mbModernNativeCheck=true
+    check:SetNormalTexture("")
+    check:SetPushedTexture("")
+    check:SetHighlightTexture(T.white,"BLEND")
+    local highlight=check:GetHighlightTexture()
+    if highlight then highlight:SetVertexColor(0.55,0.82,0.74,0.20) end
+    T.Paint(check,T.window,T.border)
+    local mark=check:CreateTexture(nil,"ARTWORK")
+    mark:SetTexture(T.white)
+    mark:SetVertexColor(unpack(T.nc))
+    mark:SetPoint("TOPLEFT",check,"TOPLEFT",3,-3)
+    mark:SetPoint("BOTTOMRIGHT",check,"BOTTOMRIGHT",-3,3)
+    check:SetCheckedTexture(mark)
+    local disabled=check:CreateTexture(nil,"ARTWORK")
+    disabled:SetTexture(T.white)
+    disabled:SetVertexColor(unpack(T.muted))
+    disabled:SetPoint("TOPLEFT",check,"TOPLEFT",3,-3)
+    disabled:SetPoint("BOTTOMRIGHT",check,"BOTTOMRIGHT",-3,3)
+    if check.SetDisabledCheckedTexture then check:SetDisabledCheckedTexture(disabled) else disabled:Hide() end
+end
+
+-- Modal lifecycle: silent Close for expiry/transport cleanup; Cancel (X,
+-- Escape, external hide) consumes its callback once. Accept never cancels.
+function W.ConfirmDialog(parent,options)
+    options=options or {}
+    local width,height=options.width or 386,options.height or 168
+    local shield=CreateFrame("Frame",nil,parent)
+    shield:SetAllPoints(parent)
+    shield:SetFrameLevel((parent:GetFrameLevel() or 0)+20)
+    if options.strata then shield:SetFrameStrata(options.strata) end
+    shield:EnableMouse(true)
+    local shade=shield:CreateTexture(nil,"ARTWORK")
+    shade:SetAllPoints(shield)
+    shade:SetTexture(0.02,0.025,0.03,0.66)
+    local panel=CreateFrame("Frame",nil,shield)
+    panel:SetSize(width,height)
+    panel:SetPoint("CENTER")
+    panel:EnableMouse(true)
+    panel:SetFrameLevel((shield:GetFrameLevel() or 20)+2)
+    T.RoundWindow(panel,width,height,8)
+    local title=T.Label(panel,14,-8,width-54,15,T.text,24)
+    T.Block(panel,14,-39,width-28,1,T.border)
+    local body=T.Label(panel,16,-49,width-32,12,T.text,height-104)
+    body:SetJustifyV("TOP")
+    local callback,onCancel
+    function shield:Close() callback=nil; onCancel=nil; self:Hide() end
+    function shield:Cancel()
+        local action=onCancel
+        self:Close()
+        if action then action() end
+    end
+    shield:SetScript("OnHide",function()
+        local action=onCancel
+        callback=nil; onCancel=nil
+        if action then action() end
+    end)
+    W.Button(panel,"X",width-36,-8,24,24,function() shield:Cancel() end,12)
+    local half=math.floor((width-38)/2)
+    local cancel=W.Button(panel,"",14,-height+44,half,31,function() shield:Cancel() end,12)
+    local confirm=W.Button(panel,"",width-half-14,-height+44,half,31,function()
+        if not shield:IsShown() then return end
+        local action=callback
+        shield:Close()
+        if action then action() end
+    end,12)
+    if options.alert then
+        cancel:Hide()
+        confirm:ClearAllPoints()
+        confirm:SetPoint("BOTTOM",panel,"BOTTOM",0,13)
+    end
+    function shield:Open(heading,message,cancelText,confirmText,action,cancelAction,danger)
+        callback=action
+        onCancel=cancelAction
+        title:SetText(heading)
+        body:SetText(message)
+        cancel:SetCaption(cancelText)
+        confirm:SetCaption(confirmText)
+        confirm:SetBackdropBorderColor(unpack(danger==false and T.nc or T.red))
+        self:Show()
+    end
+    shield._mbConfirmButton=confirm
+    shield._mbCancelButton=cancel
+    MultiBot.AceUI.RegisterWindowEscapeClose({frame=shield},"ModernConfirm")
+    shield:Hide()
+    return shield
 end

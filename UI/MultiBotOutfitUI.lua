@@ -76,6 +76,8 @@ local function addBackdrop(frame, bgAlpha)
         return
     end
 
+    local theme=MultiBot.ModernTheme
+    if theme and theme.IsModern() then theme.Paint(frame,theme.panel,theme.border);return end
     frame:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -363,6 +365,8 @@ local function createActionButton(parent, minWidth, text, anchor, relativeTo, re
     button:SetPoint(anchor, relativeTo, relativePoint, offsetX, offsetY)
     setActionButtonText(button, text)
     button:SetScript("OnClick", onClick)
+    local theme,widgets=MultiBot.ModernTheme,MultiBot.ModernWidgets
+    if theme and widgets and theme.IsModern() then widgets.SkinNativeButton(button) end
     return button
 end
 
@@ -407,7 +411,9 @@ local function createOutfitEntryButton(parent)
     local selected = button:CreateTexture(nil, "BACKGROUND")
     selected:SetTexture("Interface\\Buttons\\WHITE8x8")
     selected:SetAllPoints(button)
-    selected:SetVertexColor(0.18, 0.24, 0.34, 0.55)
+    local theme=MultiBot.ModernTheme
+    if theme and theme.IsModern() then selected:SetVertexColor(unpack(theme.hover))
+    else selected:SetVertexColor(0.18, 0.24, 0.34, 0.55) end
     selected:Hide()
     button.selectedTexture = selected
 
@@ -1193,7 +1199,11 @@ function OutfitUI:CreateFromCurrent()
         anchorFrame = MultiBot.outfits.window.frame
     end
 
+    local expectedBot=self.botName
+    local theme=MultiBot.ModernTheme
+    local modern=theme and theme.IsModern()
     MultiBot.ShowPrompt(outfitL("new_title"), function(value)
+        if modern and (self.botName~=expectedBot or not self.frame or not self.frame:IsVisible()) then return end
         local outfitName = trim(value)
         if outfitName == "" then
             return
@@ -1311,9 +1321,16 @@ function MultiBot.InitializeOutfitFrame()
         MultiBot.SyncToolWindowButtons(nil, nil)
     end)
 
+    local theme,widgets=MultiBot.ModernTheme,MultiBot.ModernWidgets
+    if theme and theme.IsModern() then
+        theme.SkinWindowHost(window,OUTFIT_WINDOW_WIDTH,OUTFIT_WINDOW_HEIGHT,{padding=12,top=30,bottom=12,
+            identity=function() return theme.BotIdentity(MultiBot.outfits and MultiBot.outfits.name) end})
+    end
     local content = window.content
-    content:SetPoint("TOPLEFT", window.frame, "TOPLEFT", 12, -30)
-    content:SetPoint("BOTTOMRIGHT", window.frame, "BOTTOMRIGHT", -12, 12)
+    if not window.__mbModernSkin then
+        content:SetPoint("TOPLEFT", window.frame, "TOPLEFT", 12, -30)
+        content:SetPoint("BOTTOMRIGHT", window.frame, "BOTTOMRIGHT", -12, 12)
+    end
 
     local root = CreateFrame("Frame", nil, content)
     root:SetAllPoints(content)
@@ -1354,6 +1371,7 @@ function MultiBot.InitializeOutfitFrame()
     listChild:SetWidth(OUTFIT_LIST_WIDTH - 34)
     listChild:SetHeight(OUTFIT_LIST_BUTTON_HEIGHT)
     listScroll:SetScrollChild(listChild)
+    if theme and widgets and theme.IsModern() then widgets.SkinScrollFrame(listScroll,leftPanel) end
 
     local refreshButton = createActionButton(leftPanel, 0, outfitL("refresh"), "BOTTOMLEFT", leftPanel, "BOTTOMLEFT", 8, 8, function()
         if OutfitUI.botName then
@@ -1442,6 +1460,7 @@ function MultiBot.InitializeOutfitFrame()
     itemsChild:SetWidth(240)
     itemsChild:SetHeight(OUTFIT_ITEM_SPACING_Y)
     itemsScroll:SetScrollChild(itemsChild)
+    if theme and widgets and theme.IsModern() then widgets.SkinScrollFrame(itemsScroll,rightPanel) end
 
     local emptyItemsText = itemsChild:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     emptyItemsText:SetPoint("TOPLEFT", itemsChild, "TOPLEFT", 2, -4)

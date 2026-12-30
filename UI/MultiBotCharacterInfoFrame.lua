@@ -734,12 +734,25 @@ local function ensureRecipeFrame()
         return MultiBot.professionRecipeFrame
     end
 
-    local frame = createAceWindow("MultiBotProfessionRecipeFrame", L("profession.recipes", "Recipes"), RECIPE_FRAME_WIDTH, 450, RECIPE_FRAME_X)
+    local theme=MultiBot.ModernTheme
+    local modern=theme and theme.IsModern()
+    local frameWidth=modern and 430 or RECIPE_FRAME_WIDTH
+    local frame = createAceWindow("MultiBotProfessionRecipeFrame", L("profession.recipes", "Recipes"), frameWidth, 450, modern and 250 or RECIPE_FRAME_X)
     if not frame then
         return nil
     end
 
     local content = getFrameContent(frame)
+    if modern then
+        modern=theme.SkinWindowHost(frame.aceWidget,frameWidth,450,{padding=10,top=32,bottom=12,
+            identity=function() return theme.BotIdentity(frame._mbTitleBot or frame.botName) end})
+        if modern then
+            theme.Paint(content)
+            MultiBot.AceUI.RegisterWindowEscapeClose(frame.aceWidget,"ModernProfession")
+        end
+    end
+    local rowWidth=modern and 374 or RECIPE_ROW_WIDTH
+    local craftWidth=modern and 90 or RECIPE_CRAFT_BUTTON_WIDTH
     frame.status = createText(content, "GameFontHighlightSmall", "TOPLEFT", 18, -10)
     frame.rows = {}
     frame.page = 1
@@ -751,18 +764,21 @@ local function ensureRecipeFrame()
     for i = 1, frame.pageSize do
         local row = CreateFrame("Button", nil, content)
         row:SetPoint("TOPLEFT", content, "TOPLEFT", 18, -30 - ((i - 1) * 25))
-        row:SetWidth(RECIPE_ROW_WIDTH)
+        row:SetWidth(rowWidth)
+        if modern then theme.Paint(row,i%2==0 and theme.row or theme.panel,theme.border) end
         row:SetHeight(22)
         row.icon = row:CreateTexture(nil, "ARTWORK")
         row.icon:SetPoint("LEFT", row, "LEFT", 0, 0)
         row.icon:SetWidth(20)
         row.icon:SetHeight(20)
         row.text = createText(row, "GameFontHighlightSmall", "LEFT", 26, 0)
-        row.text:SetWidth(RECIPE_TEXT_WIDTH)
+        row.text:SetWidth(modern and 246 or RECIPE_TEXT_WIDTH)
         row.text:SetHeight(20)
-        row.craftButton = CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
-        row.craftButton:SetPoint("RIGHT", row, "RIGHT", 0, 0)
-        row.craftButton:SetWidth(RECIPE_CRAFT_BUTTON_WIDTH)
+        row.craftButton = modern and MultiBot.ModernWidgets.Button(row,"",0,0,craftWidth,20,nil,11)
+            or CreateFrame("Button", nil, row, "UIPanelButtonTemplate")
+        row.craftButton:ClearAllPoints()
+        row.craftButton:SetPoint("RIGHT", row, "RIGHT", modern and -2 or 0, 0)
+        row.craftButton:SetWidth(craftWidth)
         row.craftButton:SetHeight(20)
         row.craftButton:SetText(L("profession.recipes.craft", "Craft"))
         row.craftButton:SetScript("OnClick", function()
@@ -813,7 +829,8 @@ local function ensureRecipeFrame()
                 end
             end
         end)
-        row.craftButton:SetScript("OnEnter", function(self)
+        local setTooltip=modern and row.craftButton.HookScript or row.craftButton.SetScript
+        setTooltip(row.craftButton,"OnEnter", function(self)
             if not GameTooltip then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             if row.recipe and tonumber(row.recipe.craftable or 0) <= 0 and getFirstMissingMaterial(row.recipe) then
@@ -825,7 +842,7 @@ local function ensureRecipeFrame()
             end
             GameTooltip:Show()
         end)
-        row.craftButton:SetScript("OnLeave", function()
+        setTooltip(row.craftButton,"OnLeave", function()
             if GameTooltip then GameTooltip:Hide() end
         end)
         row:SetScript("OnEnter", function(self)
@@ -847,7 +864,9 @@ local function ensureRecipeFrame()
         frame.rows[i] = row
     end
 
-    frame.prev = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    frame.prev = modern and MultiBot.ModernWidgets.Button(content,"<",0,0,48,20,nil,12)
+        or CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    frame.prev:ClearAllPoints()
     frame.prev:SetPoint("BOTTOMLEFT", content, "BOTTOMLEFT", 18, 8)
     frame.prev:SetWidth(48)
     frame.prev:SetHeight(20)
@@ -855,7 +874,9 @@ local function ensureRecipeFrame()
 
     frame.pageText = createText(content, "GameFontNormalSmall", "BOTTOM", 0, 12)
 
-    frame.next = CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    frame.next = modern and MultiBot.ModernWidgets.Button(content,">",0,0,48,20,nil,12)
+        or CreateFrame("Button", nil, content, "UIPanelButtonTemplate")
+    frame.next:ClearAllPoints()
     frame.next:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -18, 8)
     frame.next:SetWidth(48)
     frame.next:SetHeight(20)
@@ -928,6 +949,7 @@ local function ensureRecipeFrame()
             clearRecipeTargetSelection(self)
         end
 
+        self._mbTitleBot=nil
         self.botName = botName
         self.skill = skill
         self.recipes = recipes or {}
@@ -954,12 +976,24 @@ local function ensureCharacterFrame()
         return MultiBot.characterInfoFrame
     end
 
-    local frame = createAceWindow("MultiBotCharacterInfoFrame", L("character.info", "Character info"), CHARACTER_FRAME_WIDTH, 450, CHARACTER_FRAME_X)
+    local theme=MultiBot.ModernTheme
+    local modern=theme and theme.IsModern()
+    local frameWidth=modern and 420 or CHARACTER_FRAME_WIDTH
+    local frame = createAceWindow("MultiBotCharacterInfoFrame", L("character.info", "Character info"), frameWidth, 450, CHARACTER_FRAME_X)
     if not frame then
         return nil
     end
 
     local content = getFrameContent(frame)
+    if modern then
+        modern=theme.SkinWindowHost(frame.aceWidget,frameWidth,450,{headerGap=44,padding=10,top=32,bottom=12,
+            identity=function() return theme.BotIdentity(frame.botName) end})
+        if modern then
+            theme.Paint(content)
+            MultiBot.AceUI.RegisterWindowEscapeClose(frame.aceWidget,"ModernCharacter")
+        end
+    end
+    local rowWidth=modern and 346 or CHARACTER_SKILL_ROW_WIDTH
 
     frame.tabs = {}
     frame.activeTab = "skills"
@@ -979,46 +1013,56 @@ local function ensureCharacterFrame()
     local tabStartX = -math.floor(tabTotalWidth / 2)
 
     for index, tab in ipairs(CHARACTER_TABS) do
-        local button = createCharacterTab(frame, "MultiBotCharacterInfoFrame", index, getTabTitle(tab))
-        button:SetPoint("TOPLEFT", content, "BOTTOM", tabStartX + ((index - 1) * (CHARACTER_TAB_WIDTH + CHARACTER_TAB_SPACING)), CHARACTER_TAB_OFFSET_Y)
-        button:SetScript("OnClick", function()
-            frame:setActiveTab(tab.id)
-        end)
+        local button
+        local tabId=tab.id
+        if modern then
+            button=MultiBot.ModernWidgets.Button(frame,getTabTitle(tab),12+(index-1)*134,-40,128,26,
+                function() frame:setActiveTab(tabId) end,11)
+        else
+            button = createCharacterTab(frame, "MultiBotCharacterInfoFrame", index, getTabTitle(tab))
+            button:SetPoint("TOPLEFT", content, "BOTTOM", tabStartX + ((index - 1) * (CHARACTER_TAB_WIDTH + CHARACTER_TAB_SPACING)), CHARACTER_TAB_OFFSET_Y)
+            button:SetScript("OnClick", function()
+                frame:setActiveTab(tabId)
+            end)
+        end
         button.tabId = tab.id
         button.tabIndex = index
         frame.tabs[tab.id] = button
     end
 
     frame.numTabs = #CHARACTER_TABS
-    frame.usePanelTemplates = _G["CharacterFrameTabButtonTemplate"] and PanelTemplates_SetTab
+    frame.usePanelTemplates = not modern and _G["CharacterFrameTabButtonTemplate"] and PanelTemplates_SetTab
     if frame.usePanelTemplates and PanelTemplates_SetNumTabs then
         PanelTemplates_SetNumTabs(frame, frame.numTabs)
     end
 
-    frame.scrollFrame = CreateFrame("ScrollFrame", "MultiBotCharacterInfoFrameSkillScrollFrame", content, "UIPanelScrollFrameTemplate")
+    frame.scrollFrame = modern and MultiBot.ModernWidgets.ScrollFrame(content,"MultiBotCharacterInfoFrameSkillScrollFrame")
+        or CreateFrame("ScrollFrame", "MultiBotCharacterInfoFrameSkillScrollFrame", content, "UIPanelScrollFrameTemplate")
     frame.scrollFrame:SetPoint("TOPLEFT", content, "TOPLEFT", 18, CHARACTER_SCROLL_TOP_Y)
     frame.scrollFrame:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -28, 36)
 
     frame.scrollChild = CreateFrame("Frame", "MultiBotCharacterInfoFrameSkillScrollChild", frame.scrollFrame)
-    frame.scrollChild:SetWidth(CHARACTER_SKILL_ROW_WIDTH)
+    frame.scrollChild:SetWidth(rowWidth)
     frame.scrollChild:SetHeight(1)
     frame.scrollFrame:SetScrollChild(frame.scrollChild)
 
-    frame.reputationScrollFrame = CreateFrame("ScrollFrame", "MultiBotCharacterInfoFrameReputationScrollFrame", content, "UIPanelScrollFrameTemplate")
+    frame.reputationScrollFrame = modern and MultiBot.ModernWidgets.ScrollFrame(content,"MultiBotCharacterInfoFrameReputationScrollFrame")
+        or CreateFrame("ScrollFrame", "MultiBotCharacterInfoFrameReputationScrollFrame", content, "UIPanelScrollFrameTemplate")
     frame.reputationScrollFrame:SetPoint("TOPLEFT", content, "TOPLEFT", 18, CHARACTER_SCROLL_TOP_Y)
     frame.reputationScrollFrame:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -28, 36)
 
     frame.reputationScrollChild = CreateFrame("Frame", "MultiBotCharacterInfoFrameReputationScrollChild", frame.reputationScrollFrame)
-    frame.reputationScrollChild:SetWidth(CHARACTER_SKILL_ROW_WIDTH)
+    frame.reputationScrollChild:SetWidth(rowWidth)
     frame.reputationScrollChild:SetHeight(1)
     frame.reputationScrollFrame:SetScrollChild(frame.reputationScrollChild)
 
-    frame.emblemScrollFrame = CreateFrame("ScrollFrame", "MultiBotCharacterInfoFrameEmblemScrollFrame", content, "UIPanelScrollFrameTemplate")
+    frame.emblemScrollFrame = modern and MultiBot.ModernWidgets.ScrollFrame(content,"MultiBotCharacterInfoFrameEmblemScrollFrame")
+        or CreateFrame("ScrollFrame", "MultiBotCharacterInfoFrameEmblemScrollFrame", content, "UIPanelScrollFrameTemplate")
     frame.emblemScrollFrame:SetPoint("TOPLEFT", content, "TOPLEFT", 18, CHARACTER_SCROLL_TOP_Y)
     frame.emblemScrollFrame:SetPoint("BOTTOMRIGHT", content, "BOTTOMRIGHT", -28, 58)
 
     frame.emblemScrollChild = CreateFrame("Frame", "MultiBotCharacterInfoFrameEmblemScrollChild", frame.emblemScrollFrame)
-    frame.emblemScrollChild:SetWidth(CHARACTER_SKILL_ROW_WIDTH)
+    frame.emblemScrollChild:SetWidth(rowWidth)
     frame.emblemScrollChild:SetHeight(1)
     frame.emblemScrollFrame:SetScrollChild(frame.emblemScrollChild)
 
@@ -1042,7 +1086,7 @@ local function ensureCharacterFrame()
 
         local row = CreateFrame("Button", nil, frame.scrollChild)
         row:SetPoint("TOPLEFT", frame.scrollChild, "TOPLEFT", 0, 0)
-        row:SetWidth(CHARACTER_SKILL_ROW_WIDTH)
+        row:SetWidth(rowWidth)
         row:SetHeight(SKILL_ROW_HEIGHT)
 
         row.toggle = row:CreateTexture(nil, "ARTWORK")
@@ -1050,9 +1094,14 @@ local function ensureCharacterFrame()
         row.toggle:SetWidth(16)
         row.toggle:SetHeight(16)
         row.toggle:Hide()
+        if modern then
+            row.toggleText=theme.Label(row,1,0,16,13,theme.nc,22)
+            row.toggleText:SetJustifyH("CENTER")
+            row.toggleText:Hide()
+        end
 
         row.headerText = createText(row, "GameFontNormal", "LEFT", 20, 0)
-        row.headerText:SetWidth(CHARACTER_SKILL_HEADER_WIDTH)
+        row.headerText:SetWidth(modern and rowWidth-20 or CHARACTER_SKILL_HEADER_WIDTH)
         row.headerText:SetHeight(18)
         row.headerText:Hide()
 
@@ -1060,8 +1109,9 @@ local function ensureCharacterFrame()
         row.bar:SetPoint("LEFT", row, "LEFT", 20, 0)
         row.bar:SetPoint("RIGHT", row, "RIGHT", 0, 0)
         row.bar:SetHeight(18)
-        row.bar:SetStatusBarTexture(SKILL_BAR_TEXTURE)
-        row.bar:SetStatusBarColor(0.05, 0.12, 0.70, 0.85)
+        row.bar:SetStatusBarTexture(modern and theme.white or SKILL_BAR_TEXTURE)
+        if modern then row.bar:SetStatusBarColor(0.23,0.42,0.42,0.85)
+        else row.bar:SetStatusBarColor(0.05, 0.12, 0.70, 0.85) end
         row.bar:SetMinMaxValues(0, 1)
         row.bar:SetValue(0)
         row.bar:SetBackdrop({
@@ -1074,12 +1124,13 @@ local function ensureCharacterFrame()
         })
         row.bar:SetBackdropColor(0.02, 0.02, 0.10, 0.75)
         row.bar:SetBackdropBorderColor(0.35, 0.35, 0.35, 1)
+        if modern then theme.Paint(row.bar,theme.row,theme.border) end
 
         row.nameText = createText(row.bar, "GameFontNormalSmall", "LEFT", 8, 0)
-        row.nameText:SetWidth(CHARACTER_SKILL_NAME_WIDTH)
+        row.nameText:SetWidth(modern and 226 or CHARACTER_SKILL_NAME_WIDTH)
         row.nameText:SetHeight(18)
 
-        row.valueText = createText(row.bar, "GameFontHighlightSmall", "LEFT", CHARACTER_SKILL_VALUE_X, 0)
+        row.valueText = createText(row.bar, "GameFontHighlightSmall", "LEFT", (modern and 236 or CHARACTER_SKILL_VALUE_X), 0)
         row.valueText:SetWidth(CHARACTER_SKILL_VALUE_WIDTH)
         row.valueText:SetHeight(18)
 
@@ -1094,7 +1145,11 @@ local function ensureCharacterFrame()
             if self.skill.category ~= "profession" and self.skill.category ~= "secondary" then return end
 
             if MultiBot.Comm and MultiBot.Comm.RequestProfessionRecipes then
-                ensureRecipeFrame()
+                local recipeFrame=ensureRecipeFrame()
+                if not recipeFrame then return end
+                -- Style the loading title using this exact bot; do not mutate
+                -- recipeFrame.botName/skill before setRecipes handles target state.
+                if modern then recipeFrame._mbTitleBot=frame.botName end
                 setWindowTitle(MultiBot.professionRecipeFrame, getSkillDisplayName(self.skill) .. " - " .. (frame.botName or ""))
                 MultiBot.professionRecipeFrame.status:SetText(L("profession.recipes.loading", "Loading..."))
                 MultiBot.professionRecipeFrame.recipes = {}
@@ -1115,7 +1170,7 @@ local function ensureCharacterFrame()
 
         local row = CreateFrame("Frame", nil, frame.reputationScrollChild)
         row:SetPoint("TOPLEFT", frame.reputationScrollChild, "TOPLEFT", 0, 0)
-        row:SetWidth(CHARACTER_SKILL_ROW_WIDTH)
+        row:SetWidth(rowWidth)
         row:SetHeight(REPUTATION_ROW_HEIGHT)
         row:EnableMouse(true)
 
@@ -1123,7 +1178,7 @@ local function ensureCharacterFrame()
         row.bar:SetPoint("LEFT", row, "LEFT", 0, 0)
         row.bar:SetPoint("RIGHT", row, "RIGHT", 0, 0)
         row.bar:SetHeight(18)
-        row.bar:SetStatusBarTexture(SKILL_BAR_TEXTURE)
+        row.bar:SetStatusBarTexture(modern and theme.white or SKILL_BAR_TEXTURE)
         row.bar:SetMinMaxValues(0, 1)
         row.bar:SetValue(0)
         row.bar:SetBackdrop({
@@ -1136,9 +1191,10 @@ local function ensureCharacterFrame()
         })
         row.bar:SetBackdropColor(0.02, 0.02, 0.10, 0.75)
         row.bar:SetBackdropBorderColor(0.35, 0.35, 0.35, 1)
+        if modern then theme.Paint(row.bar,theme.row,theme.border) end
 
         row.nameText = createText(row.bar, "GameFontNormalSmall", "LEFT", 8, 0)
-        row.nameText:SetWidth(128)
+        row.nameText:SetWidth(modern and 224 or 128)
         row.nameText:SetHeight(18)
 
         row.valueText = createText(row.bar, "GameFontHighlightSmall", "RIGHT", -8, 0)
@@ -1170,7 +1226,7 @@ local function ensureCharacterFrame()
 
         local row = CreateFrame("Button", nil, frame.emblemScrollChild)
         row:SetPoint("TOPLEFT", frame.emblemScrollChild, "TOPLEFT", 0, 0)
-        row:SetWidth(CHARACTER_SKILL_ROW_WIDTH)
+        row:SetWidth(rowWidth)
         row:SetHeight(EMBLEM_ROW_HEIGHT)
 
         row.icon = row:CreateTexture(nil, "ARTWORK")
@@ -1179,7 +1235,7 @@ local function ensureCharacterFrame()
         row.icon:SetHeight(EMBLEM_ICON_SIZE)
 
         row.nameText = createText(row, "GameFontHighlightSmall", "LEFT", 0, 0)
-        row.nameText:SetWidth(160)
+        row.nameText:SetWidth(modern and 220 or 160)
         row.nameText:SetHeight(20)
 
         row.countText = createText(row, "GameFontNormalSmall", "RIGHT", -56, 0)
@@ -1214,10 +1270,17 @@ local function ensureCharacterFrame()
         row.nameText:Hide()
         row.valueText:Hide()
 
-        row.toggle:SetTexture(MultiBot.SafeTexturePath(frame.collapsedCategories[item.category] and TOGGLE_PLUS_TEXTURE or TOGGLE_MINUS_TEXTURE))
-        row.toggle:Show()
-
-        row.headerText:SetText("|cffffcc00" .. item.header .. "|r")
+        if modern then
+            row.toggle:Hide()
+            row.toggleText:SetText(frame.collapsedCategories[item.category] and "+" or "-")
+            row.toggleText:Show()
+            theme.Color(row.headerText,theme.nc)
+            row.headerText:SetText(item.header)
+        else
+            row.toggle:SetTexture(MultiBot.SafeTexturePath(frame.collapsedCategories[item.category] and TOGGLE_PLUS_TEXTURE or TOGGLE_MINUS_TEXTURE))
+            row.toggle:Show()
+            row.headerText:SetText("|cffffcc00" .. item.header .. "|r")
+        end
         row.headerText:Show()
 
         row:Show()
@@ -1235,13 +1298,19 @@ local function ensureCharacterFrame()
         row.categoryHeader = nil
 
         row.toggle:Hide()
+        if modern then row.toggleText:Hide() end
         row.headerText:Hide()
 
         row.bar:SetMinMaxValues(0, max)
         row.bar:SetValue(math.min(value, max))
         row.bar:Show()
 
-        row.nameText:SetText((clickable and "|cffffcc00" or "|cffffffff") .. getSkillDisplayName(skill) .. "|r")
+        if modern then
+            theme.Color(row.nameText,clickable and theme.nc or theme.text)
+            row.nameText:SetText(getSkillDisplayName(skill))
+        else
+            row.nameText:SetText((clickable and "|cffffcc00" or "|cffffffff") .. getSkillDisplayName(skill) .. "|r")
+        end
         row.nameText:Show()
 
         row.valueText:SetText("|cffffffff" .. getSkillBarText(skill) .. "|r")
@@ -1438,8 +1507,10 @@ local function ensureCharacterFrame()
         local selectedIndex
 
         for id, button in pairs(self.tabs or {}) do
-            if id == tabId then
-                selectedIndex = button.tabIndex
+            if id == tabId then selectedIndex = button.tabIndex end
+            if modern then
+                theme.SetActionVisual(button,id==tabId)
+            elseif id==tabId then
                 button:LockHighlight()
             else
                 button:UnlockHighlight()
@@ -1622,6 +1693,8 @@ function MultiBot.OnBridgeProfessionRecipeTargetResult(botName, result, reason, 
 end
 
 function MultiBot.InitializeCharacterInfoFrame()
-    ensureCharacterFrame()
-    ensureRecipeFrame()
+    -- Core/MultiBotInit.lua runs before AceAddon has loaded the profile.
+    -- Both windows are created lazily by the existing open/response entry
+    -- points once the saved mode is authoritative. Never cache a classic
+    -- host merely because the profile was unavailable at addon load time.
 end

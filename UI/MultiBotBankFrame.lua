@@ -386,6 +386,24 @@ local function ensureBankFrame()
         self:Show()
     end
 
+    local originalShow=frame.Show
+    frame.Show=function(self)
+        local theme,widgets=MultiBot.ModernTheme,MultiBot.ModernWidgets
+        if theme and widgets and theme.IsModern() and not self.__mbModernSkin and self.titletext then
+            if theme.SkinWindowHost(self,BANK_FRAME_WIDTH,BANK_FRAME_HEIGHT,
+                {padding=10,top=30,bottom=10,identity=function() return theme.BotIdentity(self.botName) end}) then
+                theme.Paint(content,theme.panel,theme.border)
+                for _,row in ipairs(self.rows) do
+                    theme.Paint(row,theme.row,theme.border)
+                    widgets.SkinNativeButton(row.withdrawButton)
+                end
+                widgets.SkinNativeButton(self.prev)
+                widgets.SkinNativeButton(self.next)
+                self:SetTitle(getBankModeTitle(self.mode).." - "..tostring(self.botName or ""))
+            end
+        end
+        return originalShow(self)
+    end
     frame:Hide()
     MultiBot.bankFrame = frame
     return frame

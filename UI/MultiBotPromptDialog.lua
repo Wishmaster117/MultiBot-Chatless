@@ -96,6 +96,13 @@ function ShowPrompt(title, onOk, defaultText, anchorFrame)
         okButton:SetWidth(PROMPT_OK_BUTTON_WIDTH)
         window:AddChild(okButton)
 
+        local theme,widgets=MultiBot.ModernTheme,MultiBot.ModernWidgets
+        if theme and widgets and theme.IsModern() then
+            theme.SkinWindowHost(window,PROMPT_WINDOW_WIDTH,PROMPT_WINDOW_HEIGHT+18,
+                {padding=12,top=32,bottom=8})
+            theme.Paint(edit.frame,theme.window,theme.border)
+            widgets.SkinNativeButton(okButton.button)
+        end
         PROMPT = {
             window = window,
             edit = edit,

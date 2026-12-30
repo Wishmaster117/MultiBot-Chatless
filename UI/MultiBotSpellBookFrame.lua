@@ -406,6 +406,73 @@ local function syncSpellbookButtonStateOnHide()
 	setSpellbookButtonEnabled(spellbook.name, false)
 end
 
+-- An opener independent of the legacy EveryBar; display only after the
+-- existing framed spellbook collection completes for the requested bot.
+function MultiBot.OpenBotSpellbook(botName)
+    local book=MultiBot.spellbook
+    local bridge,comm=MultiBot.bridge,MultiBot.Comm
+    if not book or type(botName)~="string" or botName=="" or not bridge or not bridge.connected
+        or not comm or type(comm.RequestSpellbook)~="function" then return false end
+    local active=bridge.spellbookActive
+    if type(active)=="table" and active.botNameKey==string.lower(botName)
+        and GetTime()-(tonumber(active.startedAt) or 0)<15 then return true end
+    if book:IsVisible() and book.name==botName then return true end
+    book:Hide()
+    local units=getUnitsRootFrame()
+    for _,name in pairs((MultiBot.index and MultiBot.index.actives) or {}) do
+        if name~=UnitName("player") then setSpellbookButtonEnabled(name,false) end
+    end
+    book.name=botName
+    local button=units and units.buttons and units.buttons[botName]
+    if button then button.waitFor="" end
+    if comm.RequestSpellbook(botName) then
+        setSpellbookButtonEnabled(botName,true)
+        return true
+    end
+    setSpellbookButtonEnabled(botName,false)
+    if type(comm.ShowSystemMessage)=="function" then
+        comm.ShowSystemMessage(MultiBot.L("modern.tool_spellbook_failed"))
+    end
+    return false
+end
+
+local function skinSpellbook(book)
+    local theme,widgets=MultiBot.ModernTheme,MultiBot.ModernWidgets
+    if not theme or not widgets or not theme.IsModern() or book.window.__mbModernSkin then return end
+    local window,overlay=book.window,book.frames.Overlay
+    window:SetWidth(560)
+    if not theme.SkinWindowHost(window,560,390,{padding=10,top=32,bottom=10,
+        identity=function() return theme.BotIdentity(book.name) end}) then return end
+    theme.Paint(book.root,theme.panel,theme.border)
+    overlay:ClearAllPoints()
+    overlay:SetPoint("TOPLEFT",book.root,"TOPLEFT",10,-10)
+    overlay:SetPoint("BOTTOMRIGHT",book.root,"BOTTOMRIGHT",-10,10)
+    local layer=overlay.__mbTextLayer
+    for i=1,SPELLBOOK_PAGE_SIZE do
+        local index=string.format("%02d",i)
+        local x,y=4+((i-1)%3)*173,-4-math.floor((i-1)/3)*47
+        local icon,check=overlay.buttons["S"..index],overlay.buttons["C"..index]
+        local title,rank=overlay.texts["T"..index],overlay.texts["R"..index]
+        icon:ClearAllPoints();icon:SetPoint("TOPLEFT",overlay,"TOPLEFT",x,y)
+        icon:SetSize(38,38)
+        check:ClearAllPoints();check:SetPoint("BOTTOMRIGHT",icon,"BOTTOMRIGHT",1,-1)
+        check:SetSize(15,15);widgets.SkinNativeCheck(check)
+        title:ClearAllPoints();title:SetPoint("TOPLEFT",layer,"TOPLEFT",x+44,y-2)
+        title:SetWidth(122);title:SetHeight(22);title:SetJustifyH("LEFT")
+        if title.SetWordWrap then title:SetWordWrap(false) end
+        rank:ClearAllPoints();rank:SetPoint("TOPLEFT",layer,"TOPLEFT",x+44,y-23)
+        rank:SetWidth(122);rank:SetHeight(15);rank:SetJustifyH("LEFT")
+    end
+    local prev,nextButton,filter=overlay.buttons["<"],overlay.buttons[">"],overlay.buttons.IgnoredFilter
+    prev:ClearAllPoints();prev:SetPoint("BOTTOMLEFT",overlay,"BOTTOMLEFT",4,3);prev:SetSize(30,24)
+    nextButton:ClearAllPoints();nextButton:SetPoint("LEFT",prev,"RIGHT",54,0);nextButton:SetSize(30,24)
+    local pages=overlay.texts.Pages
+    pages:ClearAllPoints();pages:SetPoint("LEFT",prev,"RIGHT",2,0);pages:SetWidth(50);pages:SetJustifyH("CENTER")
+    filter:ClearAllPoints();filter:SetPoint("BOTTOMRIGHT",overlay,"BOTTOMRIGHT",-4,3);filter:SetSize(180,24)
+    for _,button in ipairs({prev,nextButton,filter}) do widgets.SkinNativeButton(button) end
+    window:SetTitle(MultiBot.doReplace(MultiBot.L("info.spellbook"),"NAME",book.name))
+end
+
 local function createSpellbookContent(window)
 	local root = CreateFrame("Frame", nil, window.content)
 	root:SetAllPoints(window.content)
@@ -563,6 +630,7 @@ local function createSpellbookContent(window)
 		tOverlay.buttons["C" .. tIndex] = check
 	end
 
+	tOverlay.__mbTextLayer=textLayer
 	return root, tOverlay
 end
 
@@ -617,6 +685,7 @@ function MultiBot.InitializeSpellBookFrame()
 
 	MultiBot.spellbook.Show = function(self)
 		if(self.window) then
+            skinSpellbook(self)
 			self.window:Show()
 		end
 	end
