@@ -1114,6 +1114,7 @@ function MultiBot.BuildOptionsPanel()
 
   MultiBot._optionsPanel = panel
   MultiBot._optionsBuilt = true
+  if MultiBot.Modern then MultiBot.Modern.BuildOptions(panel.name) end
 end
 
 local function OpenOptionsPanelFromSlash()

@@ -111,6 +111,10 @@ UI\MultiBotRTIUI.lua
 UI\MultiBotDisperseUI.lua
 UI\MultiBotLootUI.lua
 UI\MultiBotBindings.lua
+UI\Modern\MultiBotModernTheme.lua
+UI\Modern\MultiBotModernWidgets.lua
+UI\Modern\MultiBotModernStrategies.lua
+UI\Modern\MultiBotModern.lua
 Core\MultiBotInit.lua
 Data\MultiBotIconos.lua
 Data\MultiBotItemus.lua
