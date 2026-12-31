@@ -9,6 +9,9 @@ local TRAINER_WINDOW_HEIGHT = 420
 local TRAINER_PAGE_SIZE = 10
 local TRAINER_ROW_HEIGHT = 30
 local TRAINER_REFRESH_DELAY = 0.45
+local MODERN_TRAINER_WIDTH = 520
+local MODERN_TRAINER_HEIGHT = 480
+local MODERN_TRAINER_ROW_HEIGHT = 33
 
 local TrainerUI = MultiBot.TrainerUI or {}
 MultiBot.TrainerUI = TrainerUI
@@ -112,7 +115,8 @@ function TrainerUI:EnsureWindow()
 
     local frame
     local content
-
+    local theme, widgets = MultiBot.ModernTheme, MultiBot.ModernWidgets
+    local modern = false
     if AceGUI then
         local window = AceGUI:Create("Window")
         window:SetTitle(getWindowTitle(self.botName))
@@ -132,6 +136,14 @@ function TrainerUI:EnsureWindow()
         if MultiBot.SetAceWindowCloseToHide then MultiBot.SetAceWindowCloseToHide(window) end
         if MultiBot.RegisterAceWindowEscapeClose then MultiBot.RegisterAceWindowEscapeClose(window, "BotTrainer") end
         if MultiBot.BindAceWindowPosition then MultiBot.BindAceWindowPosition(window, "bot_trainer_popup") end
+        if theme and widgets and theme.IsModern() then
+            window:SetWidth(MODERN_TRAINER_WIDTH)
+            modern = theme.SkinWindowHost(window, MODERN_TRAINER_WIDTH, MODERN_TRAINER_HEIGHT, {
+                padding = 12, top = 32, bottom = 13,
+                identity = function() return theme.BotIdentity(TrainerUI.botName) end,
+            })
+            if not modern then window:SetWidth(TRAINER_WINDOW_WIDTH) end
+        end
     else
         frame = CreateFrame("Frame", "MultiBotTrainerFrame", UIParent)
         frame:SetSize(TRAINER_WINDOW_WIDTH, TRAINER_WINDOW_HEIGHT)
@@ -157,20 +169,30 @@ function TrainerUI:EnsureWindow()
 
     frame:Hide()
     frame.content = content or frame
-    addSimpleBackdrop(frame.content, 0.90)
+    if modern then theme.Paint(frame.content, theme.panel, theme.border)
+    else addSimpleBackdrop(frame.content, 0.90) end
 
     frame.status = frame.content:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     frame.status:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 10, -12)
     frame.status:SetPoint("TOPRIGHT", frame.content, "TOPRIGHT", -10, -12)
     frame.status:SetJustifyH("LEFT")
     frame.status:SetText("")
+    if modern then
+        frame.status:SetHeight(26)
+        frame.status:SetJustifyV("TOP")
+        theme.Color(frame.status, theme.nc)
+        theme.Block(frame.content, 10, -42, MODERN_TRAINER_WIDTH - 44, 1, theme.border)
+    end
 
     frame.rows = {}
     for index = 1, TRAINER_PAGE_SIZE do
         local row = CreateFrame("Frame", nil, frame.content)
-        row:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 10, -38 - ((index - 1) * TRAINER_ROW_HEIGHT))
-        row:SetPoint("TOPRIGHT", frame.content, "TOPRIGHT", -10, -38 - ((index - 1) * TRAINER_ROW_HEIGHT))
-        row:SetHeight(TRAINER_ROW_HEIGHT)
+        local rowHeight = modern and MODERN_TRAINER_ROW_HEIGHT or TRAINER_ROW_HEIGHT
+        local rowTop = modern and 46 or 38
+        row:SetPoint("TOPLEFT", frame.content, "TOPLEFT", 10, -rowTop - ((index - 1) * rowHeight))
+        row:SetPoint("TOPRIGHT", frame.content, "TOPRIGHT", -10, -rowTop - ((index - 1) * rowHeight))
+        row:SetHeight(modern and rowHeight - 2 or rowHeight)
+        if modern then theme.Paint(row, theme.row, theme.border) end
 
         row.icon = CreateFrame("Button", nil, row)
         row.icon:SetSize(22, 22)
@@ -180,7 +202,7 @@ function TrainerUI:EnsureWindow()
 
         row.name = row:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.name:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
-        row.name:SetWidth(160)
+        if not modern then row.name:SetWidth(160) end
         row.name:SetJustifyH("LEFT")
 
         row.cost = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
@@ -211,6 +233,25 @@ function TrainerUI:EnsureWindow()
             end
         end)
 
+        if modern then
+            row.icon:SetSize(25, 25)
+            row.icon:ClearAllPoints()
+            row.icon:SetPoint("LEFT", row, "LEFT", 5, 0)
+            row.learn:SetSize(104, 25)
+            row.learn:ClearAllPoints()
+            row.learn:SetPoint("RIGHT", row, "RIGHT", -5, 0)
+            row.cost:ClearAllPoints()
+            row.cost:SetPoint("RIGHT", row.learn, "LEFT", -10, 0)
+            row.cost:SetWidth(102)
+            theme.Color(row.cost, theme.co)
+            row.name:ClearAllPoints()
+            row.name:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 0)
+            row.name:SetPoint("BOTTOMRIGHT", row.cost, "LEFT", -8, -14)
+            -- Replace the legacy fixed-width column with a bounded two-line area.
+            row.name:SetJustifyV("MIDDLE")
+            theme.Color(row.name, theme.text)
+            widgets.SkinNativeButton(row.learn)
+        end
         frame.rows[index] = row
     end
 
@@ -253,6 +294,19 @@ function TrainerUI:EnsureWindow()
     frame.learnAll:SetScript("OnClick", function()
         TrainerUI:LearnAll()
     end)
+
+    if modern then
+        frame.prev:SetSize(38, 28)
+        frame.next:SetSize(38, 28)
+        frame.refresh:SetSize(112, 28)
+        frame.refresh:ClearAllPoints()
+        frame.refresh:SetPoint("BOTTOMRIGHT", frame.content, "BOTTOMRIGHT", -140, 12)
+        frame.learnAll:SetSize(122, 28)
+        theme.Color(frame.pageText, theme.muted)
+        for _, button in ipairs({frame.prev, frame.next, frame.refresh, frame.learnAll}) do
+            widgets.SkinNativeButton(button)
+        end
+    end
 
     frame:HookScript("OnHide", function()
         if TrainerUI.sourceButton and TrainerUI.sourceButton.setDisable then

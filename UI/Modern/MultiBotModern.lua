@@ -652,6 +652,11 @@ local tools={
     {id="spellbook",icon="inv_misc_book_09",section="person",botOnly=true,available=function(selfBot,bridge,comm)
         return not selfBot and type(MultiBot.OpenBotSpellbook)=="function" and type(comm.RequestSpellbook)=="function"
     end,run=function(item) return MultiBot.OpenBotSpellbook(item.name) end},
+    {id="trainer",icon="spell_holy_magicalsentry",section="person",botOnly=true,
+        labelKey="info.trainer.window_title",available=function(selfBot,bridge,comm)
+        return not selfBot and bridge.connected==true and type(MultiBot.OpenBotTrainer)=="function"
+            and type(comm.RequestTrainer)=="function" and type(comm.RunTrainerLearn)=="function"
+    end,run=function(item) return MultiBot.OpenBotTrainer(item.name) end},
     {id="inventory",icon="inv_misc_bag_08",section="equipment",botOnly=true,available=function(selfBot,bridge,comm)
         return not selfBot and type(MultiBot.RequestBotInventory)=="function"
     end,run=function(item)
@@ -684,6 +689,9 @@ local tools={
         return not selfBot and bridge.botWipeCapable==true and type(comm.RunBotWipe)=="function"
     end,run=function(item) return sendTool(item,"wipe",MultiBot.Comm.RunBotWipe,item.name) end},
 }
+local function toolCaption(tool)
+    return tool.labelKey and MultiBot.L(tool.labelKey) or L("tool_"..tool.id)
+end
 local toolById={}
 for _,tool in ipairs(tools) do toolById[tool.id]=tool end
 
@@ -1246,7 +1254,7 @@ local function refresh(offset)
             else
                 button:Show()
                 local pending=item and pendingTool(item.name,tool.id)
-                button:SetCaption(L("tool_"..tool.id)..(pending and ("  /  "..L("pending")) or ""))
+                button:SetCaption(toolCaption(tool)..(pending and ("  /  "..L("pending")) or ""))
                 if toolAvailable(tool,item,roster) then button:Enable() else button:Disable() end
             end
         end
@@ -1416,10 +1424,10 @@ local function createCard()
     c.editNC:Hide(); c.editCO:Hide()
     c.tools=W.Panel(window,12,-206,536,286)
     c.toolButtons={}
-    local positions={person={12,-8},equipment={12,-77},maintenance={12,-194}}
-    local slots={character={12,-33},spellbook={272,-33},
-        inventory={12,-102},outfits={272,-102},autogear={12,-144},enchant={272,-144},
-        maintenance={12,-219},wipe={272,-219}}
+    local positions={person={12,-8},equipment={12,-108},maintenance={12,-208}}
+    local slots={character={12,-33},spellbook={272,-33},trainer={12,-69},
+        inventory={12,-133},outfits={272,-133},autogear={12,-169},enchant={272,-169},
+        maintenance={12,-233},wipe={272,-233}}
     local sections={"person","equipment","maintenance"}
     for _,section in ipairs(sections) do
         local pos=positions[section]
@@ -1430,7 +1438,7 @@ local function createCard()
     for _,tool in ipairs(tools) do
         local id=tool.id
         local pos=slots[id]
-        c.toolButtons[id]=W.ToolAction(c.tools,L("tool_"..id),tool.icon,pos[1],pos[2],252,37,function()
+        c.toolButtons[id]=W.ToolAction(c.tools,toolCaption(tool),tool.icon,pos[1],pos[2],252,32,function()
             Modern.ClickTool(id,card and card.headerTarget)
             refresh()
         end,tool.danger)
