@@ -217,6 +217,19 @@ local function paladinRule(class, data)
     return false
 end
 
+-- UI-06A: the native Warrior combat role factory owns the prot/tank,
+-- arms and fury siblings. Only the Legacy Tank control is exposed;
+-- no stance buttons or arbitrary strategy names are introduced.
+local warriorRoleNames = {prot=true, tank=true, arms=true, fury=true}
+local function warriorRule(class, data)
+    if class ~= "WARRIOR" or data[2] ~= "C" then return false end
+    local name=data[3]
+    if assistNames[name] then return true,assistNames end
+    if name == "tank" then return true,warriorRoleNames end
+    if name == "tank face" then return true end
+    return false
+end
+
 local function isSelf(item)
     local player = UnitName("player")
     return item and type(player) == "string" and string.lower(item.name) == string.lower(player)
@@ -290,16 +303,16 @@ function S.Groups(item,entry)
     for _,def in ipairs(self and selfCombat or combat) do
         addGroup(right,rightIndex,"modern.group_combat",def)
     end
-    if not self and class ~= "PALADIN" then
+    if not self and class ~= "PALADIN" and class ~= "WARRIOR" then
         for _,def in ipairs(roles) do addGroup(right,rightIndex,"modern.group_role",def) end
     end
-    -- Paladin class rows contain the two assists; skip their duplicate generic
-    -- read-only rows above. Other classes keep the existing catalogue.
-    -- Only explicitly audited Paladin rules receive a structured route.
+    -- Audited Paladin and Warrior class rows own their assists; skip duplicate
+    -- generic read-only rows above. Other classes keep the existing catalogue.
     for _,data in ipairs(classRows[class] or {}) do
         local def={id=class..":"..data[1],scope=data[2],name=data[3],
             labelKey=data[4],tokens=data[6]}
         local enabled,family = paladinRule(class,data)
+        if class == "WARRIOR" then enabled,family = warriorRule(class,data) end
         if enabled then
             def.route,def.strictAck,def.exclusiveFamily = "strategy",true,family
         end
@@ -311,9 +324,11 @@ function S.Groups(item,entry)
         local dpsTitle="tips."..class:lower()..".dps.master"
         for _,def in ipairs(dps) do
             local display=def
-            if self then
+            if self or class == "WARRIOR" then
                 display={id=def.id,name=def.name,scope=def.scope}
-                if class == "PALADIN" then display.route,display.strictAck = "strategy",true end
+                if class == "PALADIN" or class == "WARRIOR" then
+                    display.route,display.strictAck = "strategy",true
+                end
             end
             addGroup(right,rightIndex,dpsTitle,display)
         end
@@ -476,7 +491,7 @@ function S.Toggle(item, entry, id, wasActive)
             finish(k,p,"mutation_failed"); request(p); return
         end
         -- Comm already correlates tokens; insist on exactly one successful
-        -- BOT target, or the matching SELF scope, for a validated Paladin strategy.
+        -- BOT target, or the matching SELF scope, for an audited class strategy.
         if def.strictAck and (result.stateScope ~= def.scope
             or (not p.self and (result.scope ~= "BOT"
                 or string.lower(tostring(result.target or "")) ~= k
