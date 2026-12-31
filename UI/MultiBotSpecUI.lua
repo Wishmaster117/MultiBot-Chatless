@@ -506,6 +506,39 @@ local function refreshSpecTalentInspection(bot, className, delay)
     MultiBot.TimerAfter(delay or 0.2, tryRefresh)
 end
 
+-- Shared apply path for the card: reserve the same busy guard as the
+-- EveryBar and reuse the proven inspection refresh, without opening its list.
+function Spec:ApplyCardProfile(bot, className, slot, index, name, callback)
+    local comm = MultiBot.Comm
+    if self.busy or not comm or not comm.IsTalentSpecApplyCapable() then return false end
+    self.busy = true
+    local token = comm.RunTalentSpecApply(bot, slot, index, name, function(result)
+        self.busy = false
+        if result and result.status == "ok" then
+            local points = result.treePoints
+            if points and points[1] and points[2] and points[3] then
+                self.currentBuild[short(bot):lower()] = table.concat(points, "-")
+            end
+        end
+        -- An error can be partial (slot activation precedes verification).
+        if comm.RequestBotDetail then comm.RequestBotDetail(bot) end
+        if comm.RequestState then comm.RequestState(bot) end
+        refreshSpecTalentInspection(bot, className)
+        callback(result)
+    end)
+    if not token then self.busy = false end
+    return token
+end
+
+function Spec:CardProfileLabel(className, name)
+    local mode = name:lower():find("pvp", 1, true) and "pvp" or "pve"
+    local prefix = (name:match("^[^%s]+") or ""):lower()
+    local canonical = specCanonical[prefix] or prefix:gsub("^%l", string.upper)
+    local entry = (((specIconMap[className] or {})[canonical] or {})[mode]) or {}
+    -- Keep the exact server label visible: several builds may share a localized title.
+    return entry.icon or defaultIcon
+end
+
 -- Whisper handler routed by central event dispatcher.
 function MultiBot.HandleSpecWhisper(msg, sender)
     if type(msg) ~= "string" or type(sender) ~= "string" then

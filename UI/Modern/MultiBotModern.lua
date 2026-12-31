@@ -755,6 +755,323 @@ local function attachTip(button,key)
     end)
 end
 
+-- Talent profile catalogue: one visible selection, no optimistic talent state.
+local function profileAvailable(item, roster)
+    local comm, spec = MultiBot.Comm, MultiBot.spec
+    return item and not isSelf(item) and Modern.ReadLifecycle(item, roster) == "online"
+        and comm and comm.IsTalentSpecApplyCapable and comm.IsTalentSpecApplyCapable()
+        and spec and type(spec.ApplyCardProfile) == "function"
+end
+
+local function profileTarget(record, allowModal)
+    if selectedPage ~= "class" or not card or card.profileRecord ~= record then return nil end
+    local item, roster = currentHeaderItem(record.expected, allowModal)
+    if not profileAvailable(item, roster) or MultiBot.bridge ~= record.bridge
+        or record.generation ~= record.bridge.connectionGeneration then return nil end
+    return item, roster
+end
+
+local function profileRows(entries, className)
+    local groups, seen, rows = {{},{},{},{}}, {}, {}
+    for _, entry in ipairs(entries) do
+        local index = tonumber(entry.index)
+        local a,b,c = tostring(entry.build or ""):match("^(%d+)%-(%d+)%-(%d+)$")
+        a,b,c = tonumber(a),tonumber(b),tonumber(c)
+        if index and index >= 0 and index <= 30 and index == math.floor(index)
+            and not seen[index] and type(entry.name) == "string" and entry.name ~= "" then
+            seen[index] = true
+            local group, points = 4, ""
+            if a and b and c and a+b+c <= 71 then
+                if a>b and a>c then group=1 elseif b>a and b>c then group=2 elseif c>a and c>b then group=3 end
+                points = string.format("%02d/%02d/%02d",a,b,c)
+            end
+            groups[group][#groups[group]+1] = {index=index,name=entry.name,points=points,
+                icon=MultiBot.spec:CardProfileLabel(className,entry.name)}
+        end
+    end
+    for i, group in ipairs(groups) do
+        if #group > 0 then
+            local key = "info.talent."..className..i
+            local label = i<4 and MultiBot.L(key) or L("profile_other")
+            if not label or label==key then label=L("profile_other") end
+            rows[#rows+1] = {heading=label}
+            for _, row in ipairs(group) do rows[#rows+1]=row end
+        end
+    end
+    return rows
+end
+
+-- Only the server-reported active slot/points can establish a point match.
+-- Equal totals do not identify a premade build, even if only one matches.
+local function markProfilePointMatches(record, points)
+    local a,b,c
+    if type(points)=="table" then
+        a,b,c=talentPoint(points[1]),talentPoint(points[2]),talentPoint(points[3])
+    end
+    local totals=a and b and c and string.format("%02d/%02d/%02d",a,b,c) or nil
+    if not totals or a+b+c==0 or a+b+c>71 then return end
+    local first
+    for i,row in ipairs(record.rows) do
+        if not row.heading and row.points==totals then
+            row.pointMatch=true
+            first=first or i
+        end
+    end
+    -- Include the preceding heading when possible and keep the result visible.
+    if first and first>6 then record.offset=math.min(first-2,math.max(0,#record.rows-6)) end
+end
+
+-- Exact means the same talent ranks, not the historical profile or glyphs.
+local function markProfileExactMatches(record, match)
+    local count=0
+    local first
+    for i,row in ipairs(record.rows) do
+        if not row.heading and math.floor(match.matched/2^row.index)%2==1 then
+            row.exactMatch=true
+            count=count+1
+            first=first or i
+        end
+    end
+    local complete=match.catalogue>0 and match.catalogue==match.evaluated
+    if count==1 then
+        record.matchStatus=complete and "profile_exact" or "profile_exact_partial"
+    elseif count>1 then
+        record.matchStatus="profile_equivalent"
+    else
+        record.matchStatus=complete and "profile_no_match" or "profile_match_unknown"
+    end
+    if first and first>6 then record.offset=math.min(first-2,math.max(0,#record.rows-6)) end
+end
+
+local function setVisible(frame, visible)
+    if visible then
+        if not frame:IsShown() then frame:Show() end
+    elseif frame:IsShown() then frame:Hide() end
+end
+
+local drawProfiles
+local function loadProfiles(record)
+    local item = profileTarget(record)
+    if not item or MultiBot.spec.busy or record.loading or record.applying then return end
+    record.reload=nil
+    record.loading=true
+    record.rows,record.selected,record.active,record.slot={},nil,nil,nil
+    record.offset=0
+    record.matchStatus=nil
+    record.status="profile_loading"
+    drawProfiles(record)
+    local className = MultiBot.toClass(item.button.class or "") or "Unknown"
+    local token=MultiBot.Comm.RequestTalentSpecList(item.name,function(result)
+        if card.profileRecord ~= record then return end
+        record.loading=false
+        if not profileTarget(record,true) then record.status="profile_failed"; return end
+        local slot=result and tonumber(result.slot)
+        if not result or (slot~=1 and slot~=2) then
+            record.status="profile_failed"
+        else
+            record.rows=profileRows(result.entries,className)
+            record.active=slot
+            record.slot=slot
+            if result.match then markProfileExactMatches(record,result.match)
+            else markProfilePointMatches(record,result.points) end
+            record.status=#record.rows>0 and "profile_choose" or "profile_empty"
+        end
+        drawProfiles(record)
+    end)
+    if not token then record.loading=false; record.status="profile_failed"; drawProfiles(record) end
+end
+
+local function requestProfileApply(record)
+    local item=profileTarget(record)
+    if not item or MultiBot.spec.busy or record.loading or record.applying or record.reload or not record.selected or not record.slot then return end
+    local row,slot=record.selected,record.slot
+    if row.points=="" then return end
+    card.profileConfirm=record
+    card.confirm:Open(L("profile_confirm_title"),
+        string.format("%s / %s / %d\n%s",safe(item.name),safe(row.name),slot,L("profile_warning")),
+        L("confirm_cancel"),L("profile_apply"),function()
+            card.profileConfirm=nil
+            local target=profileTarget(record)
+            if not target or MultiBot.spec.busy or record.loading or record.applying or record.reload
+                or record.selected~=row or record.slot~=slot then return end
+            record.status="profile_applying"
+            record.applying=true
+            -- Do not keep a pre-apply slot/point indication as current.
+            record.active=nil
+            record.matchStatus=nil
+            for _,entry in ipairs(record.rows) do entry.pointMatch=nil; entry.exactMatch=nil end
+            drawProfiles(record)
+            local token=MultiBot.spec:ApplyCardProfile(target.name,MultiBot.toClass(target.button.class),slot,row.index,row.name,
+                function(result)
+                    if card.profileRecord~=record then return end
+                    record.status=result and result.status=="ok" and "profile_success" or "profile_apply_error"
+                    record.outcome=record.status
+                    record.selected=nil
+                    record.applying=false
+                    record.wasBusy=false
+                    record.reload=true
+                    drawProfiles(record)
+                    loadProfiles(record)
+                end)
+            if not token then
+                record.applying=false
+                record.status="profile_apply_error"
+                record.outcome=record.status
+                record.reload=true
+                drawProfiles(record)
+                loadProfiles(record)
+            end
+        end,nil,false)
+end
+
+local function renderProfiles(item, roster)
+    local record=card.profileRecord
+    local available=profileAvailable(item,roster)
+    if not available or not record or record.expected.name~=item.name
+        or record.expected.button~=item.button or record.expected.scope~=selectedScope
+        or record.bridge~=MultiBot.bridge or record.generation~=MultiBot.bridge.connectionGeneration then
+        record=nil
+        card.profileRecord=nil
+        if available then
+            record={expected=card.headerTarget,bridge=MultiBot.bridge,generation=MultiBot.bridge.connectionGeneration,
+                rows={},offset=0,status="profile_loading",reload=true}
+            card.profileRecord=record
+        end
+    end
+    -- Detect a legacy apply while this page is visible; read the actual slot again.
+    if record and record.wasBusy and not MultiBot.spec.busy and not record.loading and not record.applying then
+        record.reload=true
+    end
+    if record then record.wasBusy=MultiBot.spec.busy end
+    if record and record.reload and not MultiBot.spec.busy and not record.loading and not record.applying
+        and not card.confirm:IsShown() then loadProfiles(record) end
+    drawProfiles(record)
+end
+
+-- Paint only. Called in click/scroll/response handlers; never sends a request.
+drawProfiles=function(record)
+    if not card or selectedPage~="class" or card.profileRecord~=record then return end
+    local p=card.profiles
+    local busy=record and (record.loading or record.applying or record.reload or MultiBot.spec.busy)
+    p.active:SetText(record and record.active and string.format(L("profile_active"),record.active) or L("profile_unknown"))
+    for i,button in ipairs(p.slots) do
+        local active=record and record.active==i
+        local selected=record and record.slot==i
+        button:SetSelected(selected or false)
+        -- Active is distinct from a prospective destination.
+        button:SetBackdropBorderColor(unpack(active and T.nc or selected and T.amber or T.border))
+        if record and record.active and not busy then button:Enable() else button:Disable() end
+    end
+    local rows=record and record.rows or {}
+    local maxOffset=math.max(0,#rows-6)
+    if record then record.offset=math.min(record.offset,maxOffset) end
+    p.updatingScroll=true
+    if p.maxOffset~=maxOffset then
+        p.maxOffset=maxOffset
+        p.scroll:SetMinMaxValues(0,math.max(1,maxOffset))
+    end
+    local offset=record and record.offset or 0
+    if p.scrollOffset~=offset then
+        p.scrollOffset=offset
+        p.scroll:SetValue(offset)
+    end
+    p.updatingScroll=false
+    setVisible(p.scroll,maxOffset>0)
+    for i,button in ipairs(p.rows) do
+        local row=rows[(record and record.offset or 0)+i]
+        button.entry=nil
+        if row and row.heading then
+            setVisible(button,false); p.headings[i]:SetText(row.heading); setVisible(p.headings[i],true)
+        elseif row then
+            setVisible(p.headings[i],false); setVisible(button,true); button.entry=row
+            button:SetCaption(safe(row.name))
+            button.points:SetText(row.points)
+            button.icon:SetTexture(row.icon)
+            local selected=row==record.selected
+            button:SetSelected(selected)
+            button:SetBackdropBorderColor(unpack(selected and T.amber or (row.exactMatch or row.pointMatch) and not busy and T.nc or T.border))
+            button.match:SetText(not busy and (row.exactMatch and L(record.matchStatus) or row.pointMatch and L("profile_point_match")) or "")
+            if not busy and row.points~="" then button:Enable() else button:Disable() end
+        else
+            setVisible(button,false); setVisible(p.headings[i],false)
+        end
+    end
+    local status=record and record.status or "profile_unavailable"
+    if record and not busy and status=="profile_choose" then
+        status=record.outcome or (not record.selected and record.matchStatus) or status
+    end
+    p.status:SetText(L(status))
+    if record and not busy then p.reload:Enable() else p.reload:Disable() end
+    if record and not busy and record.selected and record.slot then p.apply:Enable() else p.apply:Disable() end
+end
+
+local function createProfilePanel(window)
+    local p=W.Panel(window,12,-206,536,286)
+    local title=T.Label(p,12,-7,235,13,T.nc,22); title:SetText(L("profile_title"))
+    p.active=T.Label(p,250,-7,274,11,T.muted,22); p.active:SetJustifyH("RIGHT")
+    T.Block(p,12,-32,512,1,T.border)
+    p.slots={}
+    for i=1,2 do
+        p.slots[i]=W.Button(p,string.format(L("profile_slot"),i),12+(i-1)*200,-40,194,25,function()
+            local r=card.profileRecord
+            if r and profileTarget(r) and r.active and not r.loading and not r.applying
+                and not r.reload and not MultiBot.spec.busy then
+                r.slot=i
+                drawProfiles(r)
+            end
+        end,11)
+    end
+    p.reload=W.Button(p,L("profile_refresh"),412,-40,112,25,function()
+        local r=card.profileRecord
+        if r and profileTarget(r) then r.outcome=nil; loadProfiles(r) end
+    end,11)
+    p.rows,p.headings={},{}
+    p.scroll=CreateFrame("Slider",nil,p)
+    p.scroll:EnableMouse(true); p.scroll:SetOrientation("VERTICAL"); p.scroll:SetPoint("TOPRIGHT",-12,-72); p.scroll:SetSize(5,150)
+    p.scroll:SetValueStep(1); p.scroll:SetMinMaxValues(0,1)
+    T.Paint(p.scroll,T.window,T.window)
+    local thumb=p.scroll:CreateTexture(nil,"OVERLAY"); thumb:SetTexture(T.white); thumb:SetVertexColor(unpack(T.muted))
+    thumb:SetSize(5,22); p.scroll:SetThumbTexture(thumb)
+    p.scroll:SetScript("OnValueChanged",function(_,value)
+        if p.updatingScroll then return end
+        local r=card and card.profileRecord
+        if r and profileTarget(r) then
+            local offset=math.min(math.max(0,#r.rows-6),math.floor(value+0.5))
+            p.scrollOffset=offset
+            if r.offset~=offset then r.offset=offset; drawProfiles(r) end
+        end
+    end)
+    local function wheel(_,delta)
+        local r=card.profileRecord
+        if r then p.scroll:SetValue(math.max(0,math.min(#r.rows-6,r.offset-delta*2))) end
+    end
+    p:EnableMouseWheel(true); p:SetScript("OnMouseWheel",wheel)
+    for i=1,6 do
+        local y=-72-(i-1)*25
+        p.headings[i]=T.Label(p,12,y,490,11,T.nc,24)
+        local button=W.Button(p,"",12,y,496,24,function(self)
+            local r=card.profileRecord
+            if r and profileTarget(r) and not r.loading and not r.applying and not r.reload
+                and not MultiBot.spec.busy and self.entry and self.entry.points~="" then
+                r.selected=self.entry; r.status="profile_choose"; r.outcome=nil
+                drawProfiles(r)
+            end
+        end,11)
+        button._mbLabel:ClearAllPoints()
+        button._mbLabel:SetPoint("TOPLEFT",29,0); button._mbLabel:SetWidth(260); button._mbLabel:SetJustifyH("LEFT")
+        button.icon=button:CreateTexture(nil,"ARTWORK"); button.icon:SetPoint("LEFT",4,0); button.icon:SetSize(20,20)
+        button.match=T.Label(button,290,0,113,10,T.nc,24); button.match:SetJustifyH("RIGHT")
+        button.points=T.Label(button,409,0,79,11,T.muted,24); button.points:SetJustifyH("RIGHT")
+        button:EnableMouseWheel(true); button:SetScript("OnMouseWheel",wheel)
+        p.rows[i]=button
+    end
+    p.status=T.Label(p,12,-225,512,10,T.muted,20)
+    p.apply=W.Button(p,L("profile_apply"),12,-250,512,26,function()
+        if card.profileRecord then requestProfileApply(card.profileRecord) end
+    end,12)
+    p:Hide(); return p
+end
+
 local function refresh(offset)
     if not card then return end
     S.Update()
@@ -830,7 +1147,10 @@ local function refresh(offset)
         card.confirm:Close()
         card.toolConfirm=nil
     end
-    if not card.confirm:IsShown() then card.confirmExpected=nil; card.toolConfirm=nil end
+    if card.profileConfirm and not profileTarget(card.profileConfirm,true) then
+        card.confirm:Close(); card.profileConfirm=nil
+    end
+    if not card.confirm:IsShown() then card.confirmExpected=nil; card.toolConfirm=nil; card.profileConfirm=nil end
     card.groupTarget=nil
     local group=Modern.ReadGroupAction(item,roster)
     if group then
@@ -872,11 +1192,18 @@ local function refresh(offset)
     local strategies = selectedPage == "strategies"
     local showingTools=selectedPage=="tools"
     local showingGeneral=selectedPage=="general"
-    card.tools:Hide()
-    card.general:Hide()
-    if showingGeneral then
-        card.nc:Hide(); card.co:Hide(); card.editNC:Hide(); card.editCO:Hide()
-        card.general:Show()
+    local showingClass=selectedPage=="class"
+    local overview=not (strategies or showingTools or showingGeneral or showingClass)
+    setVisible(card.tools,showingTools)
+    setVisible(card.general,showingGeneral)
+    setVisible(card.profiles,showingClass)
+    setVisible(card.nc,overview); setVisible(card.co,overview)
+    setVisible(card.editNC,strategies); setVisible(card.editCO,strategies)
+    if not showingClass then card.profileRecord=nil end
+    if showingClass then
+        renderProfiles(item,roster)
+        card.pageStatus:SetText("")
+    elseif showingGeneral then
         local available=waitAvailable(item,roster)
         local record=waitRecord(item,roster)
         local active=waitStrategyActive(entry)
@@ -913,8 +1240,6 @@ local function refresh(offset)
         end
         card.pageStatus:SetText("")
     elseif showingTools then
-        card.nc:Hide(); card.co:Hide(); card.editNC:Hide(); card.editCO:Hide()
-        card.tools:Show()
         for _,tool in ipairs(tools) do
             local button=card.toolButtons[tool.id]
             if isSelf(item) and (tool.botOnly or tool.id=="character" or tool.id=="wipe") then button:Hide()
@@ -927,19 +1252,16 @@ local function refresh(offset)
         end
         card.pageStatus:SetText("")
     elseif strategies then
-        card.nc:Hide(); card.co:Hide()
-        card.editNC:Show(); card.editCO:Show()
         local left,right = S.ConfigurationGroups(item)
         card.editNC:SetGroups(left,item,entry,scope,S)
         card.editCO:SetGroups(right,item,entry,scope,S)
         card.pageStatus:SetText(S.Status(item))
         if S.Status(item)=="" then card.pageStatus:SetText(L("catalog_legend")) end
     else
-        card.editNC:Hide(); card.editCO:Hide()
-        card.nc:Show(); card.co:Show()
         card.pageStatus:SetText(L("preview_short"))
     end
-    card.tabs.overview:SetSelected(not strategies and not showingTools and not showingGeneral)
+    card.tabs.overview:SetSelected(not strategies and not showingTools and not showingGeneral and not showingClass)
+    card.tabs.class:SetSelected(showingClass)
     card.tabs.general:SetSelected(showingGeneral)
     card.tabs.strategies:SetSelected(strategies)
     card.tabs.tools:SetSelected(showingTools)
@@ -999,7 +1321,7 @@ local function createCard()
     titleBar:SetScript("OnDragStop", function() window:StopMovingOrSizing() end)
     window:SetScript("OnHide", function(self)
         self:StopMovingOrSizing()
-        if card then card.confirm:Close(); card.confirmExpected=nil; card.toolConfirm=nil end
+        if card then card.confirm:Close(); card.confirmExpected=nil; card.toolConfirm=nil; card.profileConfirm=nil; card.profileRecord=nil end
     end)
     local title = T.Label(titleBar, 13, -1, 494, 14, T.muted, 32)
     title:SetText(L("card_title"))
@@ -1081,11 +1403,11 @@ local function createCard()
     local tabs={"overview","strategies","general","class","tools"}
     for i,id in ipairs(tabs) do
         local tab=W.Button(window,L("tab_"..id),12+(i-1)*108,-173,104,26,function()
-            if not c.confirm:IsShown() and (id=="overview" or id=="strategies" or id=="general" or id=="tools") then selectedPage=id; refresh() end
+            if not c.confirm:IsShown() and (id=="overview" or id=="strategies" or id=="general" or id=="tools" or id=="class") then selectedPage=id; refresh() end
         end,11)
         c.tabs[id]=tab
-        if id=="class" then tab:Disable() end
     end
+    c.profiles=createProfilePanel(window)
     c.nc = W.StrategyPanel(window, 12, -206, 264, L("nc"), T.nc)
     c.co = W.StrategyPanel(window, 284, -206, 264, L("co"), T.co)
     local function click(expected) Modern.ClickStrategy(expected); refresh() end

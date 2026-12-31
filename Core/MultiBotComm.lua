@@ -69,6 +69,7 @@ local CAPABILITY_STATE_FIELDS = {
   ["QUEST_ABANDON_TARGET_V1"] = "questAbandonTargetCapable",
   [TALENT_APPLY_CAPABILITY] = "talentApplyCapable",
   [TALENT_SPEC_APPLY_CAPABILITY] = "talentSpecApplyCapable",
+  ["TALENT_SPEC_MATCH_V1"] = "talentSpecMatchCapable",
   ["GLYPH_EQUIP_V1"] = "glyphEquipCapable",
   [CRAFT_RECIPE_TARGET_CAPABILITY] = "craftRecipeTargetCapable",
   ["GATHERING_ALERTS_V1"] = "gatheringCapable",
@@ -396,6 +397,7 @@ local function ensureBridgeState()
   state.questAbandonTargetCapable = state.questAbandonTargetCapable or false
   state.talentApplyCapable = state.talentApplyCapable or false
   state.talentSpecApplyCapable = state.talentSpecApplyCapable or false
+  state.talentSpecMatchCapable = state.talentSpecMatchCapable or false
   state.craftRecipeTargetCapable = state.craftRecipeTargetCapable or false
   state.lootRuleItemCapable = state.lootRuleItemCapable or false
   state.altRosterCapable = state.altRosterCapable or false
@@ -2660,6 +2662,7 @@ state.spellbookIgnoreCapable = false
     state.questAbandonCapable = false
     state.talentApplyCapable = false
     state.talentSpecApplyCapable = false
+    state.talentSpecMatchCapable = false
     state.craftRecipeTargetCapable = false
     state.selfBotCapable = false
   end
@@ -2789,7 +2792,7 @@ function Comm.RequestWarlockStoneState(name, callback)
   return token
 end
 
-function Comm.RequestTalentSpecList(name)
+function Comm.RequestTalentSpecList(name, callback)
   local state = ensureBridgeState()
   if not state.connected and not state.bootstrapPending then
     return false
@@ -2800,6 +2803,13 @@ function Comm.RequestTalentSpecList(name)
     return false
   end
 
+  -- The existing wire protocol allows one outstanding catalogue.
+  -- Card reads wait for a recent legacy request rather than superseding it.
+  if type(callback) == "function" and state.talentSpecActive
+      and not state.talentSpecActive.callback
+      and safeNow() - state.talentSpecActive.startedAt < 12 then
+    return false
+  end
   state.talentSpecSeq = (tonumber(state.talentSpecSeq) or 0) + 1
   local token = tostring(math.floor(safeNow() * 1000)) .. "-" .. tostring(state.talentSpecSeq)
   state.talentSpecActive = {
@@ -2809,11 +2819,24 @@ function Comm.RequestTalentSpecList(name)
     startedAt = safeNow(),
   }
 
-  if not Comm.Send("GET", "TALENT_SPEC_LIST~" .. name .. "~" .. token) then
+  local active = state.talentSpecActive
+  if type(callback) == "function" then active.callback = callback end
+  active.matchRequested = active.callback ~= nil and state.talentSpecMatchCapable == true
+  local operation = active.matchRequested and "TALENT_SPEC_LIST_V2" or "TALENT_SPEC_LIST"
+  if not Comm.Send("GET", operation .. "~" .. name .. "~" .. token) then
     state.talentSpecActive = nil
     return false
   end
 
+  if active.callback then
+    safeDelay(12, function()
+      if not active.callback then return end
+      if state.talentSpecActive == active then state.talentSpecActive = nil end
+      local complete = active.callback
+      active.callback = nil
+      complete(nil)
+    end)
+  end
   return token
 end
 
@@ -9499,6 +9522,7 @@ state.botWipeCapable = false
   state.questAbandonCapable = false
   state.talentApplyCapable = false
   state.talentSpecApplyCapable = false
+  state.talentSpecMatchCapable = false
   state.craftRecipeTargetCapable = false
   state.selfBotCapable = false
   state.stateFramingCapable = false
@@ -10673,7 +10697,13 @@ function Comm.ApplyTalentSpecBeginPayload(payload)
   local state = ensureBridgeState()
   state.talentSpecs[string.lower(botName)] = {}
 
-  if MultiBot.ApplyBridgeTalentSpecBegin then
+  local active = state.talentSpecActive
+  if active.callback then
+    if active.matchRequested and active.entries then active.invalidMatch = true; return false end
+    active.entries = {}
+    active.currentSlot = nil
+    active.seenIndices = {}
+  elseif MultiBot.ApplyBridgeTalentSpecBegin then
     MultiBot.ApplyBridgeTalentSpecBegin(botName, token)
   end
 
@@ -10704,7 +10734,17 @@ local function handleTalentSpecCurrentResponse(payload, state)
 
   state.connected = true
   state.lastError = nil
-  if MultiBot.ApplyBridgeTalentSpecCurrent then
+  local active = state.talentSpecActive
+  if active.callback then
+    if active.matchRequested and (not active.entries or active.currentSlot) then
+      active.invalidMatch = true
+      return true
+    end
+    if active.entries then
+      active.currentSlot = slot
+      active.points = {tree0, tree1, tree2}
+    end
+  elseif MultiBot.ApplyBridgeTalentSpecCurrent then
     MultiBot.ApplyBridgeTalentSpecCurrent(botName, token, slot, tree0, tree1, tree2)
   end
 
@@ -10720,6 +10760,7 @@ function Comm.ApplyTalentSpecItemPayload(payload)
 
   botName = trim(urlDecodeField(botName))
   token = trim(token)
+  local rawIndex = index
   index = tonumber(index or "0") or 0
   specName = trim(urlDecodeField(specName))
   build = trim(build)
@@ -10728,6 +10769,16 @@ function Comm.ApplyTalentSpecItemPayload(payload)
     return false
   end
 
+  local request = getActiveTalentSpecRequest(botName, token)
+  if request.matchRequested then
+    local strictIndex = parseBoundedInteger(rawIndex, 0, 30)
+    if strictIndex == nil or not request.entries or not request.currentSlot
+        or request.match or request.seenIndices[strictIndex] then
+      request.invalidMatch = true
+      return false
+    end
+    request.seenIndices[strictIndex] = true
+  end
   local entry = {
     index = index,
     name = specName,
@@ -10739,7 +10790,12 @@ function Comm.ApplyTalentSpecItemPayload(payload)
   state.talentSpecs[key] = state.talentSpecs[key] or {}
   table.insert(state.talentSpecs[key], entry)
 
-  if MultiBot.ApplyBridgeTalentSpecItem then
+  local active = state.talentSpecActive
+  if active.callback then
+    if active.entries and #active.entries < 31 then
+      active.entries[#active.entries + 1] = entry
+    end
+  elseif MultiBot.ApplyBridgeTalentSpecItem then
     MultiBot.ApplyBridgeTalentSpecItem(botName, token, entry)
   end
 
@@ -11365,6 +11421,38 @@ function Comm.ApplyGlyphsEndPayload(payload)
   return true
 end
 
+-- All masks are below 2^31, exactly representable in Lua 5.1 numbers.
+function Comm.ApplyTalentSpecMatchPayload(payload, state)
+  local fields = splitFields(payload or "")
+  if #fields ~= 6 then return true end
+  local name = urlDecodeFieldStrict(fields[1], 64, false)
+  local active = name and getActiveTalentSpecRequest(name, fields[2])
+  if not active or not active.matchRequested then return true end
+  local slot = parseBoundedInteger(fields[3], 1, 2)
+  local catalogue = parseBoundedInteger(fields[4], 0, 2147483647)
+  local evaluated = parseBoundedInteger(fields[5], 0, 2147483647)
+  local matched = parseBoundedInteger(fields[6], 0, 2147483647)
+  if active.match or not active.entries or not slot or slot ~= active.currentSlot
+      or catalogue == nil or evaluated == nil or matched == nil then
+    active.invalidMatch = true
+    return true
+  end
+  local actual = 0
+  for _, entry in ipairs(active.entries) do
+    actual = actual + 2^entry.index
+  end
+  if actual ~= catalogue then active.invalidMatch = true; return true end
+  for i = 0, 30 do
+    local bitValue = 2^i
+    local c = math.floor(catalogue / bitValue) % 2
+    local e = math.floor(evaluated / bitValue) % 2
+    local m = math.floor(matched / bitValue) % 2
+    if e > c or m > e then active.invalidMatch = true; return true end
+  end
+  active.match = {catalogue = catalogue, evaluated = evaluated, matched = matched}
+  return true
+end
+
 function Comm.ApplyTalentSpecEndPayload(payload)
   local botName, token = splitOnce(payload or "", "~")
   botName = trim(urlDecodeField(botName))
@@ -11375,9 +11463,17 @@ function Comm.ApplyTalentSpecEndPayload(payload)
   end
 
   local state = ensureBridgeState()
+  local active = state.talentSpecActive
   state.talentSpecActive = nil
 
-  if MultiBot.ApplyBridgeTalentSpecEnd then
+  if active.callback then
+    local complete = active.callback
+    active.callback = nil
+    local validMatch = not active.matchRequested or (active.match and not active.invalidMatch)
+    complete(validMatch and active.entries and active.currentSlot and {
+      entries = active.entries, slot = active.currentSlot, points = active.points, match = active.match,
+    } or nil)
+  elseif MultiBot.ApplyBridgeTalentSpecEnd then
     MultiBot.ApplyBridgeTalentSpecEnd(botName, token)
   end
 
@@ -12951,6 +13047,7 @@ local STRUCTURED_OPCODE_HANDLERS = {
   QUEST_ABANDON_TARGET_RESULT = Comm.HandleQuestAbandonTargetResponse,
   TALENT_APPLY_RESULT = handleTalentApplyResponse,
   TALENT_SPEC_CURRENT = handleTalentSpecCurrentResponse,
+  TALENT_SPEC_MATCH = Comm.ApplyTalentSpecMatchPayload,
   TALENT_SPEC_APPLY_RESULT = handleTalentSpecApplyResponse,
   GLYPH_EQUIP_RESULT = Comm.HandleGlyphEquipResponse,
   CRAFT_RECIPE_TARGET_RESULT = handleProfessionRecipeTargetResponse,
@@ -15835,6 +15932,15 @@ function Comm.HandleAddonMessage(prefix, message, distribution, sender)
 
       requestType = requestType and string.upper(trim(requestType)) or nil
       if requestType and isValidStateToken(token) and reason then
+        local active = state.talentSpecActive
+        if requestType == "TALENT_SPEC_LIST_V2" and active and active.matchRequested
+            and active.token == token and active.callback then
+          state.talentSpecActive = nil
+          local complete = active.callback
+          active.callback = nil
+          complete(nil)
+          return true
+        end
         if Comm.HandleSelfBotProtocolError(requestType, token, reason, state) then
           return true
         elseif Comm.HandleSpellbookCastProtocolError(requestType, token, reason, state) then
@@ -15972,6 +16078,7 @@ state.botWipeCapable = false
   state.questAbandonCapable = false
   state.talentApplyCapable = false
   state.talentSpecApplyCapable = false
+  state.talentSpecMatchCapable = false
   state.craftRecipeTargetCapable = false
   state.altRosterCapable = false
   state.botLifecycleCapable = false
