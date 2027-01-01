@@ -1782,6 +1782,7 @@ local ruRUValues = {
   ["modern.group_dps"] = "Контроль урона",
   ["modern.group_combat"] = "Бой",
   ["modern.group_role"] = "Роли (только чтение)",
+  ["modern.group_role_controls"] = "Роли",
   ["modern.str_food"] = "Еда / питьё",
   ["modern.str_loot"] = "Добыча",
   ["modern.str_gather"] = "Сбор",

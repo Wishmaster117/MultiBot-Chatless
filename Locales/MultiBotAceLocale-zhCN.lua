@@ -1782,6 +1782,7 @@ local zhCNValues = {
   ["modern.group_dps"] = "输出控制",
   ["modern.group_combat"] = "战斗",
   ["modern.group_role"] = "角色（只读）",
+  ["modern.group_role_controls"] = "角色",
   ["modern.str_food"] = "饮食",
   ["modern.str_loot"] = "拾取",
   ["modern.str_gather"] = "采集",

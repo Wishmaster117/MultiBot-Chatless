@@ -1784,6 +1784,7 @@ local deDEValues = {
   ["modern.group_dps"] = "DPS-Steuerung",
   ["modern.group_combat"] = "Kampf",
   ["modern.group_role"] = "Rollen (nur Anzeige)",
+  ["modern.group_role_controls"] = "Rollen",
   ["modern.str_food"] = "Essen / Trinken",
   ["modern.str_loot"] = "Beute",
   ["modern.str_gather"] = "Sammeln",

@@ -25,13 +25,13 @@ local roles = {
     row("dps_assist", "dps assist", "C"),
     row("tank_assist", "tank assist", "C"),
 }
--- Audited class-specific legacy controls, intentionally read-only in UI-04B1.
+-- Audited class-specific legacy controls; routes are enabled class by class.
 -- Columns: legacy id, state scope, legacy command token, tooltip key, group key, state tokens.
 local classRows = {
     DEATHKNIGHT = {
         {"Unholy", "C", "unholy", "tips.deathknight.presence.unholy", "tips.deathknight.presence.master", {"unholy"}},
         {"Frost", "C", "frost", "tips.deathknight.presence.frost", "tips.deathknight.presence.master", {"frost"}},
-        {"Blood", "C", "blood", "tips.deathknight.presence.blood", "tips.deathknight.presence.master", {"blood"}},
+        {"Blood", "C", "blood", "tips.deathknight.presence.blood", "tips.deathknight.presence.master", {"blood", "tank"}},
         {"DpsAssist", "C", "dps assist", "tips.deathknight.dps.dpsAssist", "tips.deathknight.dps.master", {"dps assist"}},
         {"DpsAoe", "C", "dps aoe", "tips.deathknight.dps.dpsAoe", "tips.deathknight.dps.master", {"dps aoe"}},
         {"FrostAoe", "C", "frost aoe", "tips.deathknight.dps.frostAoe", "tips.deathknight.dps.master", {"frost aoe"}},
@@ -230,6 +230,19 @@ local function warriorRule(class, data)
     return false
 end
 
+-- UI-06B: native DK combat siblings are blood/tank, frost, unholy.
+-- Frost AOE and Unholy AOE live in a non-sibling factory, independently
+-- of the generic assist family; Legacy visual setDisable is not a mutation.
+local dkRoleNames = {blood=true, tank=true, frost=true, unholy=true}
+local function deathKnightRule(class, data)
+    if class ~= "DEATHKNIGHT" or data[2] ~= "C" then return false end
+    local name=data[3]
+    if dkRoleNames[name] then return true,dkRoleNames end
+    if assistNames[name] then return true,assistNames end
+    if name == "frost aoe" or name == "unholy aoe" or name == "tank face" then return true end
+    return false
+end
+
 local function isSelf(item)
     local player = UnitName("player")
     return item and type(player) == "string" and string.lower(item.name) == string.lower(player)
@@ -303,30 +316,34 @@ function S.Groups(item,entry)
     for _,def in ipairs(self and selfCombat or combat) do
         addGroup(right,rightIndex,"modern.group_combat",def)
     end
-    if not self and class ~= "PALADIN" and class ~= "WARRIOR" then
+    local auditedClass = class == "PALADIN" or class == "WARRIOR" or class == "DEATHKNIGHT"
+    if not self and not auditedClass then
         for _,def in ipairs(roles) do addGroup(right,rightIndex,"modern.group_role",def) end
     end
-    -- Audited Paladin and Warrior class rows own their assists; skip duplicate
+    -- Audited class rows own their assists; skip duplicate
     -- generic read-only rows above. Other classes keep the existing catalogue.
     for _,data in ipairs(classRows[class] or {}) do
         local def={id=class..":"..data[1],scope=data[2],name=data[3],
             labelKey=data[4],tokens=data[6]}
         local enabled,family = paladinRule(class,data)
         if class == "WARRIOR" then enabled,family = warriorRule(class,data) end
+        if class == "DEATHKNIGHT" then enabled,family = deathKnightRule(class,data) end
         if enabled then
             def.route,def.strictAck,def.exclusiveFamily = "strategy",true,family
         end
         local groups,index=right,rightIndex
         if def.scope=="N" then groups,index=left,leftIndex end
-        addGroup(groups,index,data[5],def)
+        local title = data[5]
+        if enabled and title == "modern.group_role" then title = "modern.group_role_controls" end
+        addGroup(groups,index,title,def)
     end
     if classRows[class] then
         local dpsTitle="tips."..class:lower()..".dps.master"
         for _,def in ipairs(dps) do
             local display=def
-            if self or class == "WARRIOR" then
+            if self or class == "WARRIOR" or class == "DEATHKNIGHT" then
                 display={id=def.id,name=def.name,scope=def.scope}
-                if class == "PALADIN" or class == "WARRIOR" then
+                if auditedClass then
                     display.route,display.strictAck = "strategy",true
                 end
             end

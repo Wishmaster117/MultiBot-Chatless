@@ -1785,6 +1785,7 @@ local esESValues = {
   ["modern.group_dps"] = "Control DPS",
   ["modern.group_combat"] = "Combate",
   ["modern.group_role"] = "Roles (solo lectura)",
+  ["modern.group_role_controls"] = "Roles",
   ["modern.str_food"] = "Comer / beber",
   ["modern.str_loot"] = "Botín",
   ["modern.str_gather"] = "Recolectar",

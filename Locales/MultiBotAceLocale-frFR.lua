@@ -1792,6 +1792,7 @@ local frFRValues = {
   ["modern.group_dps"] = "Contrôle DPS",
   ["modern.group_combat"] = "Combat",
   ["modern.group_role"] = "Rôles (lecture seule)",
+  ["modern.group_role_controls"] = "Rôles",
   ["modern.str_food"] = "Manger / boire",
   ["modern.str_loot"] = "Butin",
   ["modern.str_gather"] = "Récolte",

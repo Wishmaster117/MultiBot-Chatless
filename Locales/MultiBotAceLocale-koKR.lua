@@ -1773,6 +1773,7 @@ local koKRValues = {
   ["modern.group_dps"] = "공격 제어",
   ["modern.group_combat"] = "전투",
   ["modern.group_role"] = "역할 (읽기 전용)",
+  ["modern.group_role_controls"] = "역할",
   ["modern.str_food"] = "음식 / 음료",
   ["modern.str_loot"] = "전리품",
   ["modern.str_gather"] = "채집",

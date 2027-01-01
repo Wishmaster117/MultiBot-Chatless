@@ -1787,6 +1787,7 @@ local enGBValues = {
   ["modern.group_dps"] = "DPS control",
   ["modern.group_combat"] = "Combat",
   ["modern.group_role"] = "Roles (read-only)",
+  ["modern.group_role_controls"] = "Roles",
   ["modern.str_food"] = "Food / drink",
   ["modern.str_loot"] = "Loot",
   ["modern.str_gather"] = "Gather",
