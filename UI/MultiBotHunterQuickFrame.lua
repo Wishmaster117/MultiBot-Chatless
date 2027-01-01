@@ -56,11 +56,23 @@ local function getAceGUI()
     return nil
 end
 
+local function modernTheme()
+    local t=MultiBot.ModernTheme
+    if t and MultiBot.ModernWidgets and t.IsModern() then return t end
+end
+
+local function shortTip(key)
+    local text=MultiBot.L(key)
+    return (text:gsub("|c%x%x%x%x%x%x%x%x",""):gsub("|r",""):match("^[^\n\r]+") or text)
+end
+
 local function addPopupBackdrop(frame, bgAlpha)
     if not frame or not frame.SetBackdrop then
         return
     end
 
+    local t=modernTheme()
+    if t then t.Paint(frame,t.panel,t.border); return end
     frame:SetBackdrop({
         bgFile = "Interface\\Buttons\\WHITE8x8",
         edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
@@ -81,7 +93,19 @@ end
 
 local function getPopupHost(title, width, height, missingDepMessage, persistenceKey)
     if type(MultiBot.CreateAceQuestPopupHost) == "function" then
-        return MultiBot.CreateAceQuestPopupHost(title, width, height, missingDepMessage, persistenceKey)
+        local host=MultiBot.CreateAceQuestPopupHost(title,width,height,missingDepMessage,persistenceKey)
+        local t=modernTheme()
+        if host and t then
+            t.SkinWindowHost(host.window,width,height,{padding=12,top=32,bottom=12,
+                identity=function() return host.TargetName,"HUNTER" end})
+            function host:SetTarget(name)
+                self.TargetName=name
+                self.TargetBridge=MultiBot.bridge
+                self.TargetGeneration=MultiBot.bridge and MultiBot.bridge.connectionGeneration
+                self.window:SetTitle(title.." - "..name)
+            end
+        end
+        return host
     end
 
     local ace = getAceGUI()
@@ -152,6 +176,7 @@ local function setTooltip(owner, text)
     GameTooltip:Show()
 end
 
+local skinQuickButton
 local function createIconButton(parent, name, iconPath, tooltipText, size)
     local button = CreateFrame("Button", name, parent)
     local actualSize = size or BUTTON_SIZE
@@ -243,7 +268,27 @@ local function createIconButton(parent, name, iconPath, tooltipText, size)
         end
     end)
 
+    if skinQuickButton then skinQuickButton(button) end
     return button
+end
+
+skinQuickButton = function(button)
+    local t=modernTheme()
+    if not t or not button or not button.icon or button.__mbPetModern then return end
+    button.__mbPetModern=true
+    t.Paint(button,t.row,t.border)
+    button.icon:ClearAllPoints()
+    button.icon:SetPoint("TOPLEFT",button,"TOPLEFT",2,-2)
+    button.icon:SetPoint("BOTTOMRIGHT",button,"BOTTOMRIGHT",-2,2)
+    button.icon:SetTexCoord(0.07,0.93,0.07,0.93)
+    button.selectedGlow:Hide()
+    local original=button.SetButtonSelected
+    function button:SetButtonSelected(selected)
+        original(self,selected)
+        self.selectedGlow:Hide()
+        self:SetBackdropBorderColor(unpack(selected and t.nc or t.border))
+    end
+    button:SetButtonSelected(button.__mbSelected)
 end
 
 local HunterQuick = MultiBot.HunterQuick or {}
@@ -672,6 +717,25 @@ function HunterQuick:ToggleManualVisibility()
     self:Rebuild()
 end
 
+local function setStanceIcon(icon, muted)
+    if icon and icon.SetDesaturated then icon:SetDesaturated(muted and true or false) end
+end
+
+function HunterQuick:LayoutModernStances(row)
+    if not modernTheme() or not row.quickControls then return end
+    local index=0
+    for _,definition in ipairs(PET_STANCE_DEFINITIONS) do
+        local button=row.quickControls[definition.key]
+        if definition.key=="stance" then button:Hide()
+        else
+            index=index+1
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT",(index-1)*(BUTTON_SIZE+BUTTON_GAP),0)
+        end
+    end
+    row.modesStrip:SetWidth(index*BUTTON_SIZE+(index-1)*BUTTON_GAP)
+end
+
 function HunterQuick:ApplyStanceVisual(row, stance)
     row.stanceButtons = row.stanceButtons or {}
     for _, button in pairs(row.stanceButtons) do
@@ -684,7 +748,16 @@ function HunterQuick:ApplyStanceVisual(row, stance)
         row.stanceButtons[stance]:SetButtonSelected(true)
     end
 
+    if modernTheme() then
+        for key,button in pairs(row.stanceButtons) do
+            setStanceIcon(button.icon or button.petStanceIcon,key~=stance or button.__mbDisabled)
+        end
+    end
     row.activeStance = stance
+    if row.status then
+        local key=stance and ("tips.hunter.pet."..stance) or "modern.hunter_pet_unknown"
+        row.status:SetText(shortTip(key))
+    end
 end
 
 function HunterQuick:UpdatePetPresence(row)
@@ -703,14 +776,45 @@ function HunterQuick:UpdatePetPresence(row)
         row.modesButton:SetButtonDisabled(not row.hasPet)
     end
 
+    if modernTheme() then
+        local guid=petUnit and UnitGUID and UnitGUID(petUnit)
+        local confirmed=self.confirmedStances and self.confirmedStances[row.owner]
+        local read=self.stanceReads and self.stanceReads[row.owner]
+        if (confirmed and confirmed.guid~=guid) or (read and read.guid~=guid) then
+            self:ForgetConfirmedStance(row.owner)
+        end
+        row.petGuid=guid
+        if not row.hasPet then self:ForgetConfirmedStance(row.owner)
+        else self:ApplyStanceVisual(row,self:ConfirmedStance(row.owner)) end
+        if row.controlButtons then
+            for _,button in pairs(row.controlButtons) do
+                if row.hasPet and self:CanTarget(row.owner) and MultiBot.bridge.hunterPetControlCapable then button:Enable() else button:Disable() end
+            end
+            for _,button in pairs(row.utilityButtons) do
+                local can=self:CanTarget(row.owner) and MultiBot.bridge.hunterPetManageCapable==true
+                if can and button.petLifecycle then
+                    can=MultiBot.Comm and type(MultiBot.Comm.IsHunterPetLifecycleCapable)=="function" and MultiBot.Comm.IsHunterPetLifecycleCapable()
+                end
+                if can then button:Enable() else button:Disable() end
+            end
+        end
+    end
     if not row.hasPet and row.modesStrip and row.modesStrip:IsShown() then
         row.modesStrip:Hide()
+    end
+    if modernTheme() and row.hasPet and
+        ((row.host and row.host:IsShown()) or (row.modesStrip and row.modesStrip:IsVisible())) then
+        self:RefreshModernStance(row.owner,false)
     end
 end
 
 function HunterQuick:UpdateAllPetPresence()
     for _, row in pairs(self.entries or {}) do
         self:UpdatePetPresence(row)
+    end
+    if self.cardRow and self.cardRow.host:IsShown() then
+        if self:CanTarget(self.cardRow.owner) then self:UpdatePetPresence(self.cardRow)
+        else self.cardRow.host:Hide() end
     end
 end
 
@@ -776,7 +880,10 @@ function HunterQuick:ToggleStrip(row, stripKey)
     end
 
     if showModes and not stripIsShown then
-        self:ApplyStanceVisual(row, row.activeStance)
+        if modernTheme() then
+            self:UpdatePetPresence(row)
+            self:RefreshModernStance(row.owner,true)
+        else self:ApplyStanceVisual(row, row.activeStance) end
     end
 
     if self:IsManuallyVisible() then
@@ -784,7 +891,78 @@ function HunterQuick:ToggleStrip(row, stripKey)
     end
 end
 
+function HunterQuick:CanTarget(name)
+    if type(name)~="string" or name=="" or name==UnitName("player") then return false end
+    local unit=self:ResolveUnitToken(name)
+    local b=MultiBot.bridge
+    if not unit or not b or b.connected~=true then return false end
+    local _,class=UnitClass(unit)
+    return class=="HUNTER" and (not MultiBot.IsBot or MultiBot.IsBot(name))
+end
+
+local function petBusy(name)
+    local b=MultiBot.bridge or {}
+    for _,pending in ipairs({b.hunterPetControlCommands or {},b.hunterPetManageCommands or {}}) do
+        for _,cmd in pairs(pending) do
+            if type(cmd)=="table" and cmd.botName==name then return true end
+        end
+    end
+    return false
+end
+
+local function reportPetError(reason)
+    if UIErrorsFrame and UIErrorsFrame.AddMessage then
+        UIErrorsFrame:AddMessage("[MultiBot] "..tostring(reason or MultiBot.L("modern.mutation_failed")),1,0.3,0.3,1)
+    end
+end
+
+local function sendPetManage(targetName,manageAction,argument)
+    local comm=MultiBot.Comm
+    if not HunterQuick:CanTarget(targetName) or petBusy(targetName) then return false end
+    local b=MultiBot.bridge
+    if b.hunterPetManageCapable~=true then return false end
+    local generation=b.connectionGeneration
+    local token=comm and type(comm.RunHunterPetManage)=="function" and
+        comm.RunHunterPetManage(targetName,manageAction,argument,function(result)
+            if MultiBot.bridge~=b or b.connectionGeneration~=generation or not HunterQuick:CanTarget(targetName) then return end
+            if type(result)~="table" or result.status~="ok" then
+                reportPetError(type(result)=="table" and result.reason or nil)
+                return
+            end
+            HunterQuick:ForgetConfirmedStance(targetName)
+            HunterQuick:UpdateAllPetPresence()
+        end)
+    if not token then reportPetError(b.lastError); return false end
+    return true
+end
+
 local function runHunterPetManageWithFeedback(targetName, manageAction, argument)
+    local t=modernTheme()
+    if t then
+        if not HunterQuick:CanTarget(targetName) or petBusy(targetName) then return false end
+        if manageAction=="ABANDON" or manageAction=="TAME_ID" or manageAction=="TAME_FAMILY" then
+            local dialog=HunterQuick.petConfirm
+            if not dialog then
+                dialog=MultiBot.ModernWidgets.ConfirmDialog(UIParent,{width=440,height=184,strata="FULLSCREEN_DIALOG"})
+                HunterQuick.petConfirm=dialog
+            end
+            local b,generation=MultiBot.bridge,MultiBot.bridge.connectionGeneration
+            local _,petUnit=HunterQuick:ResolveUnitToken(targetName)
+            local petGuid=petUnit and UnitGUID and UnitGUID(petUnit)
+            local key=manageAction=="ABANDON" and "modern.hunter_pet_confirm_abandon" or "modern.hunter_pet_confirm_tame"
+            local title=t.TalentTitle(MultiBot.L("modern.hunter_pet_title").." - "..targetName,targetName,"HUNTER")
+            dialog:Open(title,MultiBot.L(key)..(manageAction~="ABANDON" and ("\nID: "..tostring(argument)) or ""),MultiBot.L("modern.confirm_cancel"),MultiBot.L("modern.confirm_accept"),function()
+                if MultiBot.bridge==b and b.connectionGeneration==generation and HunterQuick:CanTarget(targetName) then
+                    local _,currentPetUnit=HunterQuick:ResolveUnitToken(targetName)
+                    local currentGuid=currentPetUnit and UnitGUID and UnitGUID(currentPetUnit)
+                    if currentGuid==petGuid then sendPetManage(targetName,manageAction,argument)
+                    else reportPetError() end
+                else reportPetError() end
+            end)
+            return true
+        end
+        return sendPetManage(targetName,manageAction,argument)
+    end
     local comm = MultiBot and MultiBot.Comm
     local token = comm and type(comm.RunHunterPetManage) == "function"
         and comm.RunHunterPetManage(targetName, manageAction, argument)
@@ -802,7 +980,13 @@ function HunterQuick:ShowPrompt(manageAction, targetName, title)
         return
     end
 
-    ShowPrompt(title or MultiBot.L("info.hunterpeteditentervalue"), function(text)
+    title=title or MultiBot.L("info.hunterpeteditentervalue")
+    local modern=modernTheme()
+    local bridge=MultiBot.bridge
+    local generation=bridge and bridge.connectionGeneration
+    if modern then title=modern.TalentTitle(title.." - "..targetName,targetName,"HUNTER") end
+    ShowPrompt(title, function(text)
+        if modern and (MultiBot.bridge~=bridge or not bridge or generation~=bridge.connectionGeneration or not self:CanTarget(targetName)) then return end
         if text and text ~= "" and targetName then
             runHunterPetManageWithFeedback(targetName, manageAction, text)
         end
@@ -814,7 +998,8 @@ function HunterQuick:EnsureSearchFrame()
         return self.SEARCH_FRAME
     end
 
-    local host = getPopupHost(MultiBot.L("info.hunterpetcreaturelist"), 360, 360, "AceGUI-3.0 is required for MBHunterPetSearch", "hunter_pet_search")
+    local modern=modernTheme()
+    local host = getPopupHost(MultiBot.L("info.hunterpetcreaturelist"), modern and 460 or 360, modern and 440 or 360, "AceGUI-3.0 is required for MBHunterPetSearch", "hunter_pet_search")
     assert(host, "AceGUI-3.0 is required for MBHunterPetSearch")
 
     self.SEARCH_FRAME = host
@@ -836,7 +1021,7 @@ function HunterQuick:EnsureSearchFrame()
     end)
     host.EditBox = editBox
 
-    local previewWidth, previewHeight = 180, 260
+    local previewWidth, previewHeight = modern and 220 or 180, modern and 300 or 260
     local previewScale = 0.6
     local previewFacing = -math.pi / 12
     local currentEntry = nil
@@ -866,7 +1051,13 @@ function HunterQuick:EnsureSearchFrame()
         preview:RegisterForDrag("LeftButton")
         preview:SetScript("OnDragStart", preview.StartMoving)
         preview:SetScript("OnDragStop", preview.StopMovingOrSizing)
-        CreateFrame("Button", nil, preview, "UIPanelCloseButton"):SetPoint("TOPRIGHT", -5, -5)
+        if modern then
+            modern.Paint(preview,modern.window,modern.border)
+            MultiBot.ModernWidgets.Button(preview,"X",previewWidth-30,-4,25,24,function() preview:Hide() end,13)
+            MultiBot.AceUI.RegisterWindowEscapeClose({frame=preview},"HunterPetPreview")
+        else
+            CreateFrame("Button", nil, preview, "UIPanelCloseButton"):SetPoint("TOPRIGHT", -5, -5)
+        end
         preview:ClearAllPoints()
         preview:SetPoint("LEFT", UIParent, "CENTER", 180, 20)
         return preview
@@ -913,7 +1104,7 @@ function HunterQuick:EnsureSearchFrame()
     end
 
     local rowHeight = 18
-    local visibleRows = 17
+    local visibleRows = modern and 20 or 17
     local offset = 0
     local results = {}
     local familyLocalization = MultiBot.PET_FAMILY_L10N and MultiBot.PET_FAMILY_L10N[GetLocale()] or nil
@@ -938,6 +1129,7 @@ function HunterQuick:EnsureSearchFrame()
     local content = CreateFrame("Frame", nil, scrollFrame)
     content:SetSize(1, 1)
     scrollFrame:SetScrollChild(content)
+    if modern then MultiBot.ModernWidgets.SkinScrollFrame(scrollFrame,resultsPanel) end
 
     host.Rows = {}
     for index = 1, visibleRows do
@@ -957,6 +1149,17 @@ function HunterQuick:EnsureSearchFrame()
         previewButton:SetPushedTexture("Interface\\Buttons\\UI-PlusButton-DOWN")
         previewButton:SetHighlightTexture("Interface\\Buttons\\UI-PlusButton-Hilight")
         row.previewButton = previewButton
+        if modern then
+            modern.Paint(row,modern.row,modern.border)
+            row:SetHighlightTexture(modern.white,"BLEND")
+            row:GetHighlightTexture():SetVertexColor(0.55,0.82,0.74,0.15)
+            row.text:SetPoint("RIGHT",previewButton,"LEFT",-8,0)
+            row.text:SetJustifyH("LEFT")
+            modern.Color(row.text,modern.text)
+            MultiBot.ModernWidgets.SkinNativeButton(previewButton)
+            local label=modern.Label(previewButton,0,0,16,12,modern.text,16)
+            label:SetJustifyH("CENTER"); label:SetText("+")
+        end
 
         host.Rows[index] = row
     end
@@ -975,7 +1178,7 @@ function HunterQuick:EnsureSearchFrame()
     end
 
     function host.RefreshRows(hostFrame)
-        local listWidth = 320
+        local listWidth = modern and math.max(1,scrollFrame:GetWidth()) or 320
         for index = 1, visibleRows do
             local dataIndex = index + offset
             local data = results[dataIndex]
@@ -986,9 +1189,10 @@ function HunterQuick:EnsureSearchFrame()
             row:SetWidth(listWidth)
 
             if data then
-                row.text:SetText(string.format("|cffffd200%-24s|r |cff888888[%s]|r", data.name, getFamilyLabel(data.family)))
+                if modern then row.text:SetText(data.name.." ["..getFamilyLabel(data.family).."]")
+                else row.text:SetText(string.format("|cffffd200%-24s|r |cff888888[%s]|r", data.name, getFamilyLabel(data.family))) end
                 row:SetScript("OnClick", function()
-                    if host.TargetName then
+                    if host.TargetName and (not modern or (MultiBot.bridge and host.TargetBridge==MultiBot.bridge and host.TargetGeneration==MultiBot.bridge.connectionGeneration)) then
                         runHunterPetManageWithFeedback(host.TargetName, "TAME_ID", data.id)
                     end
                     host:Hide()
@@ -1003,13 +1207,15 @@ function HunterQuick:EnsureSearchFrame()
         end
     end
 
-    scrollFrame:SetScript("OnVerticalScroll", function(_, delta)
-        local newOffset = math.floor(scrollFrame:GetVerticalScroll() / rowHeight + 0.5)
+    local function onScroll(_, delta)
+        local newOffset = math.floor(scrollFrame:GetVerticalScroll() / rowHeight + (modern and 0 or 0.5))
         if newOffset ~= offset then
             offset = newOffset
             host:RefreshRows()
         end
-    end)
+    end
+    if modern then scrollFrame:HookScript("OnVerticalScroll",onScroll)
+    else scrollFrame:SetScript("OnVerticalScroll",onScroll) end
 
     function host.Refresh(hostFrame)
         wipe(results)
@@ -1027,7 +1233,8 @@ function HunterQuick:EnsureSearchFrame()
             return left.name < right.name
         end)
 
-        content:SetHeight(#results * rowHeight)
+        content:SetHeight(math.max(1,#results * rowHeight))
+        if modern then content:SetWidth(math.max(1,scrollFrame:GetWidth())) end
         offset = 0
         scrollFrame:SetVerticalScroll(0)
         hostFrame:RefreshRows()
@@ -1041,17 +1248,18 @@ function HunterQuick:EnsureSearchFrame()
 end
 
 function HunterQuick:ShowFamilyFrame(targetName)
+    local modern=modernTheme()
     local frame = self.FAMILY_FRAME
     if frame then
-        frame.TargetName = targetName
+        if frame.SetTarget then frame:SetTarget(targetName) else frame.TargetName=targetName end
         frame:Show()
         return
     end
 
-    frame = getPopupHost(MultiBot.L("info.hunterpetrandomfamily"), 260, 340, "AceGUI-3.0 is required for MBHunterPetFamily", "hunter_pet_family")
+    frame = getPopupHost(MultiBot.L("info.hunterpetrandomfamily"), modern and 340 or 260, modern and 390 or 340, "AceGUI-3.0 is required for MBHunterPetFamily", "hunter_pet_family")
     assert(frame, "AceGUI-3.0 is required for MBHunterPetFamily")
     self.FAMILY_FRAME = frame
-    frame.TargetName = targetName
+    if frame.SetTarget then frame:SetTarget(targetName) else frame.TargetName=targetName end
 
     local listPanel = CreateFrame("Frame", nil, frame)
     listPanel:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
@@ -1062,10 +1270,11 @@ function HunterQuick:ShowFamilyFrame(targetName)
     scrollFrame:SetPoint("TOPLEFT", listPanel, "TOPLEFT", 8, -8)
     scrollFrame:SetPoint("BOTTOMRIGHT", listPanel, "BOTTOMRIGHT", -32, 8)
 
-    local listWidth = 320
+    local listWidth = modern and 276 or 320
     local content = CreateFrame("Frame", nil, scrollFrame)
     content:SetSize(listWidth, 1)
     scrollFrame:SetScrollChild(content)
+    if modern then MultiBot.ModernWidgets.SkinScrollFrame(scrollFrame,listPanel) end
     frame.Content = content
     frame.Rows = {}
 
@@ -1093,33 +1302,39 @@ function HunterQuick:ShowFamilyFrame(targetName)
 
         row.text = row:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
         row.text:SetPoint("LEFT")
-        row.text:SetText("|cffffd200" .. data.txt .. "|r")
+        if modern then
+            modern.Paint(row,modern.row,modern.border)
+            row:SetHighlightTexture(modern.white,"BLEND")
+            row:GetHighlightTexture():SetVertexColor(0.55,0.82,0.74,0.15)
+            modern.Color(row.text,modern.text)
+            row.text:SetText(data.txt)
+        else row.text:SetText("|cffffd200" .. data.txt .. "|r") end
         row:SetScript("OnClick", function()
             local currentTargetName = frame.TargetName
-            if currentTargetName then
+            if currentTargetName and (not modern or (MultiBot.bridge and frame.TargetBridge==MultiBot.bridge and frame.TargetGeneration==MultiBot.bridge.connectionGeneration)) then
                 runHunterPetManageWithFeedback(currentTargetName, "TAME_FAMILY", data.id)
             end
             frame:Hide()
         end)
     end
 
+    if modern then content:SetHeight(math.max(1,#families*rowHeight)) end
     frame:Show()
 end
 
-function HunterQuick:BuildUtilityAction(row, definition, index)
-    local button = createIconButton(row.utilsStrip, string.format("MultiBotHunterQuickUtil_%s_%d", sanitizeName(row.owner), index), definition.icon, MultiBot.L(definition.tip), BUTTON_SIZE)
-    button:SetPoint("TOPLEFT", (index - 1) * (BUTTON_SIZE + BUTTON_GAP), 0)
-
-    button:SetScript("OnClick", function()
+function HunterQuick:RunUtility(row,definition)
+    if modernTheme() and (not self:CanTarget(row.owner) or petBusy(row.owner)
+        or MultiBot.bridge.hunterPetManageCapable~=true) then return false end
+    local function hideStrip() if row.utilsStrip then row.utilsStrip:Hide() end end
         if definition.action == "prompt_rename" then
             self:ShowPrompt(definition.manageAction, row.owner, MultiBot.L("info.hunterpetnewname"))
-            row.utilsStrip:Hide()
+            hideStrip()
         elseif definition.action == "prompt_id" then
             self:ShowPrompt(definition.manageAction, row.owner, MultiBot.L("info.hunterpetid"))
-            row.utilsStrip:Hide()
+            hideStrip()
         elseif definition.action == "family" then
             self:ShowFamilyFrame(row.owner)
-            row.utilsStrip:Hide()
+            hideStrip()
         elseif definition.action == "direct" then
             if definition.lifecycle
                 and (not MultiBot.Comm
@@ -1128,28 +1343,35 @@ function HunterQuick:BuildUtilityAction(row, definition, index)
                 if UIErrorsFrame and UIErrorsFrame.AddMessage then
                     UIErrorsFrame:AddMessage("[MultiBot] Hunter pet: LIFECYCLE_UNAVAILABLE", 1, 0.3, 0.3, 1)
                 end
-                row.utilsStrip:Hide()
+                hideStrip()
                 return
             end
 
             runHunterPetManageWithFeedback(row.owner, definition.manageAction, "")
-            row.utilsStrip:Hide()
+            hideStrip()
         else
             local searchFrame = self:EnsureSearchFrame()
-            searchFrame.TargetName = row.owner
+            if searchFrame.SetTarget then searchFrame:SetTarget(row.owner) else searchFrame.TargetName=row.owner end
             searchFrame:Show()
             searchFrame.EditBox:SetText("")
             searchFrame.EditBox:SetFocus()
             searchFrame:Refresh()
-            row.utilsStrip:Hide()
+            hideStrip()
         end
-    end)
+    return true
+end
+
+function HunterQuick:BuildUtilityAction(row, definition, index)
+    local button = createIconButton(row.utilsStrip, string.format("MultiBotHunterQuickUtil_%s_%d", sanitizeName(row.owner), index), definition.icon, MultiBot.L(definition.tip), BUTTON_SIZE)
+    button:SetPoint("TOPLEFT", (index - 1) * (BUTTON_SIZE + BUTTON_GAP), 0)
+
+    button:SetScript("OnClick",function() self:RunUtility(row,definition) end)
 
     return button
 end
 
 function HunterQuick:BuildStanceAction(row, definition, index)
-    local button = createIconButton(row.modesStrip, string.format("MultiBotHunterQuickMode_%s_%d", sanitizeName(row.owner), index), definition.icon, MultiBot.L(definition.tip), BUTTON_SIZE)
+    local button = createIconButton(row.modesStrip, string.format("MultiBotHunterQuickMode_%s_%d", sanitizeName(row.owner), index), modernTheme() and definition.key=="stance" and "inv_misc_questionmark" or definition.icon, MultiBot.L(definition.tip), BUTTON_SIZE)
     button:SetPoint("TOPLEFT", (index - 1) * (BUTTON_SIZE + BUTTON_GAP), 0)
 
     if definition.persistent then
@@ -1161,6 +1383,7 @@ function HunterQuick:BuildStanceAction(row, definition, index)
             return
         end
 
+        if modernTheme() then self:RunModernControl(row.owner,definition.key); return end
         -- MB_HUNTER_PET_CONTROL_V1_UI_BEGIN
         if not MultiBot.Comm or type(MultiBot.Comm.RunHunterPetControl) ~= "function" then
             return
@@ -1202,6 +1425,156 @@ function HunterQuick:BuildStanceAction(row, definition, index)
     return button
 end
 
+function HunterQuick:ForgetConfirmedStance(name)
+    self.confirmedStances=self.confirmedStances or {}
+    self.confirmedStances[name]=nil
+    if self.stanceReads then self.stanceReads[name]=nil end
+    local quick=self.entries[name]
+    if quick then self:ApplyStanceVisual(quick,nil) end
+    local card=self.cardRow
+    if card and card.owner==name then self:ApplyStanceVisual(card,nil) end
+end
+
+-- A read is attempted once per live pet/session when the controls are visible.
+-- Explicit re-opening may refresh again; rapid opens share a short cooldown.
+-- No polling, timers or automatic retries on a rejected/unknown reply.
+function HunterQuick:RefreshModernStance(name,explicit)
+    if not modernTheme() or not self:CanTarget(name) or petBusy(name) then return false end
+    local b=MultiBot.bridge
+    if b.hunterPetControlCapable~=true then return false end
+    local _,petUnit=self:ResolveUnitToken(name)
+    local guid=petUnit and UnitGUID and UnitGUID(petUnit)
+    if not guid or not UnitExists(petUnit) or UnitIsDead(petUnit) then return false end
+    self.stanceReads=self.stanceReads or {}
+    local prior=self.stanceReads[name]
+    local now=GetTime()
+    if prior and prior.bridge==b and prior.generation==b.connectionGeneration and prior.guid==guid then
+        if not explicit or now-prior.at<1 then return false end
+    end
+    self.stanceReads[name]={bridge=b,generation=b.connectionGeneration,guid=guid,at=now}
+    return self:RunModernControl(name,"stance",true)
+end
+
+function HunterQuick:RunModernControl(name,key,automatic)
+    if not self:CanTarget(name) or petBusy(name) or not MultiBot.Comm then return false end
+    local _,petUnit=self:ResolveUnitToken(name)
+    if not petUnit or not UnitExists(petUnit) or UnitIsDead(petUnit) then return false end
+    local b=MultiBot.bridge
+    local generation=b.connectionGeneration
+    local petGuid=UnitGUID and UnitGUID(petUnit)
+    if b.hunterPetControlCapable~=true or type(MultiBot.Comm.RunHunterPetControl)~="function" then return false end
+    local token=MultiBot.Comm.RunHunterPetControl(name,key,function(result)
+        if MultiBot.bridge~=b or generation~=b.connectionGeneration or not self:CanTarget(name) then return end
+        local _,currentPetUnit=self:ResolveUnitToken(name)
+        if petGuid~=(currentPetUnit and UnitGUID and UnitGUID(currentPetUnit)) or
+            not currentPetUnit or not UnitExists(currentPetUnit) or UnitIsDead(currentPetUnit) then
+            self:UpdateAllPetPresence()
+            return
+        end
+        if type(result)~="table" or result.status~="ok" then
+            if automatic then
+                -- Retain the read-attempt guard even if the request times out.
+                self.confirmedStances=self.confirmedStances or {}
+                self.confirmedStances[name]=nil
+                if self.entries[name] then self:ApplyStanceVisual(self.entries[name],nil) end
+                if self.cardRow and self.cardRow.owner==name then self:ApplyStanceVisual(self.cardRow,nil) end
+            else reportPetError(type(result)=="table" and result.reason or nil) end
+            return
+        end
+        local stance=tostring(result.stance or ""):lower()
+        if stance~="aggressive" and stance~="defensive" and stance~="passive" then stance=nil end
+        self.confirmedStances=self.confirmedStances or {}
+        self.confirmedStances[name]={bridge=b,generation=generation,guid=petGuid,stance=stance}
+        self.stanceReads=self.stanceReads or {}
+        self.stanceReads[name]={bridge=b,generation=generation,guid=petGuid,at=GetTime()}
+        if stance then self:SetSavedStance(name,stance) end
+        if self.entries[name] then self:ApplyStanceVisual(self.entries[name],stance) end
+        if self.cardRow and self.cardRow.owner==name then self:ApplyStanceVisual(self.cardRow,stance) end
+    end)
+    if not token and not automatic then reportPetError(b.lastError) end
+    return token and true or false
+end
+
+function HunterQuick:ConfirmedStance(name)
+    local r=self.confirmedStances and self.confirmedStances[name]
+    local _,petUnit=self:ResolveUnitToken(name)
+    local guid=petUnit and UnitGUID and UnitGUID(petUnit)
+    if guid and r and r.guid==guid and r.bridge==MultiBot.bridge and MultiBot.bridge.connected and r.generation==MultiBot.bridge.connectionGeneration then return r.stance end
+end
+
+function HunterQuick:OpenCard(name)
+    local t=modernTheme()
+    if not t or not self:CanTarget(name) then return false end
+    local w=MultiBot.ModernWidgets
+    local row=self.cardRow
+    if not row then
+        local host=getPopupHost(MultiBot.L("modern.hunter_pet_title"),480,412,nil,"hunter_pet_card")
+        if not host then return false end
+        row={host=host,stanceButtons={},controlButtons={},utilityButtons={}}
+        self.cardRow=row
+        local function makeGroup(definitions,heading,y,isControl)
+            local title=t.Label(host,0,y,430,14,t.nc,22)
+            title:SetText(shortTip(heading))
+            t.Block(host,0,y-24,456,1,t.border)
+            local index=0
+            for _,definition in ipairs(definitions) do
+                if not isControl or definition.key~="stance" then
+                    index=index+1
+                    local x=((index-1)%2)*230
+                    local yy=y-32-math.floor((index-1)/2)*38
+                    local function click()
+                        if not host:IsShown() then return end
+                        if isControl then self:RunModernControl(row.owner,definition.key)
+                        else self:RunUtility(row,definition) end
+                    end
+                    local button
+                    if isControl and definition.persistent then
+                        button=w.Button(host,shortTip(definition.tip),x,yy,224,32,click,12)
+                        local icon=button:CreateTexture(nil,"ARTWORK")
+                        icon:SetPoint("LEFT",9,0)
+                        icon:SetSize(25,25)
+                        icon:SetTexture(safeTexturePath(definition.icon))
+                        icon:SetTexCoord(0.07,0.93,0.07,0.93)
+                        button.petStanceIcon=icon
+                        local label=button._mbLabel
+                        label:ClearAllPoints()
+                        label:SetPoint("LEFT",43,0)
+                        label:SetWidth(173)
+                        label:SetJustifyH("LEFT")
+                    else
+                        button=w.ToolAction(host,shortTip(definition.tip),definition.icon,x,yy,224,32,click,definition.manageAction=="ABANDON")
+                    end
+                    if isControl then
+                        row.controlButtons[definition.key]=button
+                        if definition.persistent then
+                            function button:SetButtonSelected(active) self:SetSelected(active) end
+                            row.stanceButtons[definition.key]=button
+                        end
+                    else
+                        button.petLifecycle=definition.lifecycle
+                        row.utilityButtons[definition.manageAction..definition.action]=button
+                    end
+                end
+            end
+        end
+        makeGroup(PET_STANCE_DEFINITIONS,"tips.hunter.pet.stances",0,true)
+        makeGroup(PET_UTILITY_DEFINITIONS,"modern.hunter_pet_title",-152,false)
+        row.status=t.Label(host,0,-342,454,12,t.muted,20)
+        host.window.frame:HookScript("OnShow",function() self:UpdatePetPresence(row) end)
+    end
+    if self.petConfirm then self.petConfirm:Close() end
+    if self.SEARCH_FRAME then self.SEARCH_FRAME:Hide() end
+    if self.FAMILY_FRAME then self.FAMILY_FRAME:Hide() end
+    if row.owner~=name then row.petGuid=nil end
+    row.owner=name
+    if row.host.SetTarget then row.host:SetTarget(name) end
+    self:ApplyStanceVisual(row,self:ConfirmedStance(name))
+    row.host:Show()
+    self:UpdatePetPresence(row)
+    self:RefreshModernStance(name,true)
+    return true
+end
+
 function HunterQuick:BuildRow(ownerName)
     if not self:EnsureWindow() then
         return nil
@@ -1212,6 +1585,7 @@ function HunterQuick:BuildRow(ownerName)
     root.owner = ownerName
     root.expanded = false
     root.stanceButtons = {}
+    root.quickControls = {}
 
     local tooltipText = (MultiBot.L("tips.hunter.ownbutton") or "Hunter: %s"):format(ownerName)
     local mainButton = createIconButton(root, string.format("MultiBotHunterQuickMain_%s", sanitizeName(ownerName)), "Interface\\AddOns\\MultiBot\\Icons\\class_hunter.blp", tooltipText, BUTTON_SIZE)
@@ -1277,13 +1651,15 @@ function HunterQuick:BuildRow(ownerName)
     root.utilsStrip = utilsStrip
 
     for index, definition in ipairs(PET_STANCE_DEFINITIONS) do
-        self:BuildStanceAction(root, definition, index)
+        root.quickControls[definition.key]=self:BuildStanceAction(root, definition, index)
     end
+    self:LayoutModernStances(root)
     for index, definition in ipairs(PET_UTILITY_DEFINITIONS) do
         self:BuildUtilityAction(root, definition, index)
     end
 
-    self:ApplyStanceVisual(root, self:GetSavedStance(ownerName))
+    if modernTheme() then self:ApplyStanceVisual(root,self:ConfirmedStance(ownerName))
+    else self:ApplyStanceVisual(root,self:GetSavedStance(ownerName)) end
     self:UpdatePetPresence(root)
 
     self.entries[ownerName] = root
@@ -1361,6 +1737,11 @@ function HunterQuick:Rebuild()
         return
     end
 
+    local t=modernTheme()
+    if t and self.toggleHandle and not self.toggleHandle.__mbPetModern then
+        t.Paint(self.toggleHandle,t.row,t.border)
+        self.toggleHandle.__mbPetModern=true
+    end
     local desiredNames = self:CollectHunterBots()
     local desiredLookup = {}
     for _, name in ipairs(desiredNames) do
@@ -1372,6 +1753,7 @@ function HunterQuick:Rebuild()
             row:Hide()
             row:SetParent(nil)
             self.entries[name] = nil
+            if modernTheme() then self:ForgetConfirmedStance(name) end
         end
     end
 
@@ -1385,6 +1767,15 @@ function HunterQuick:Rebuild()
     for index, name in ipairs(desiredNames) do
         local row = self.entries[name]
         if row then
+            if t then
+                skinQuickButton(row.mainButton)
+                skinQuickButton(row.modesButton)
+                skinQuickButton(row.utilsButton)
+                for _,strip in ipairs({row.modesStrip,row.utilsStrip}) do
+                    for _,button in ipairs({strip:GetChildren()}) do skinQuickButton(button) end
+                end
+                self:LayoutModernStances(row)
+            end
             row:ClearAllPoints()
             row:SetPoint("TOPLEFT", self.canvas, "TOPLEFT", (index - 1) * self:GetRowSpacing(), 0)
             row:SetFrameLevel((self.window.frame:GetFrameLevel() or 0) + 2)
@@ -1403,6 +1794,7 @@ function HunterQuick:Rebuild()
             self:ApplyCollapsedState()
         end
     elseif self.window then
+        if self.cardRow and self.cardRow.host:IsShown() then self.cardRow.host:Hide() end
         updateWindowTitle(self, 0)
         self.window:Hide()
     end

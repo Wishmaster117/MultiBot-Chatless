@@ -243,6 +243,25 @@ local function deathKnightRule(class, data)
     return false
 end
 
+-- UI-06C1: native Hunter aspect siblings are exclusive within each state.
+-- Hunter spec strategies are NOT native siblings. Reuse Legacy's explicit
+-- three-operation selection, including reselecting an already-active role.
+local hunterAspectNames = {rnature=true, bspeed=true, bdps=true}
+local hunterRoleNames = {bm=true, mm=true, surv=true}
+local hunterRoleChanges = {
+    bm="-mm,-surv,+bm", mm="-bm,-surv,+mm", surv="-bm,-mm,+surv",
+}
+local function hunterRule(class, data)
+    if class ~= "HUNTER" then return false end
+    local name,scope = data[3],data[2]
+    if hunterAspectNames[name] then return true,hunterAspectNames end
+    if scope ~= "C" then return false end
+    if hunterRoleNames[name] then return true,hunterRoleNames,hunterRoleChanges[name] end
+    if assistNames[name] then return true,assistNames end
+    if name == "aoe" or name == "trap weave" then return true end
+    return false
+end
+
 local function isSelf(item)
     local player = UnitName("player")
     return item and type(player) == "string" and string.lower(item.name) == string.lower(player)
@@ -314,9 +333,12 @@ function S.Groups(item,entry)
     local class=string.upper(tostring(item.button.class or "")):gsub("[%s_]","")
     for _,def in ipairs(nc) do addGroup(left,leftIndex,"modern.group_auto",def) end
     for _,def in ipairs(self and selfCombat or combat) do
-        addGroup(right,rightIndex,"modern.group_combat",def)
+        -- Hunter owns its single AOE control in the class playbook.
+        if class ~= "HUNTER" or def.name ~= "aoe" then
+            addGroup(right,rightIndex,"modern.group_combat",def)
+        end
     end
-    local auditedClass = class == "PALADIN" or class == "WARRIOR" or class == "DEATHKNIGHT"
+    local auditedClass = class == "PALADIN" or class == "WARRIOR" or class == "DEATHKNIGHT" or class == "HUNTER"
     if not self and not auditedClass then
         for _,def in ipairs(roles) do addGroup(right,rightIndex,"modern.group_role",def) end
     end
@@ -325,11 +347,13 @@ function S.Groups(item,entry)
     for _,data in ipairs(classRows[class] or {}) do
         local def={id=class..":"..data[1],scope=data[2],name=data[3],
             labelKey=data[4],tokens=data[6]}
-        local enabled,family = paladinRule(class,data)
+        local enabled,family,selectChanges = paladinRule(class,data)
         if class == "WARRIOR" then enabled,family = warriorRule(class,data) end
         if class == "DEATHKNIGHT" then enabled,family = deathKnightRule(class,data) end
+        if class == "HUNTER" then enabled,family,selectChanges = hunterRule(class,data) end
         if enabled then
             def.route,def.strictAck,def.exclusiveFamily = "strategy",true,family
+            def.selectChanges = selectChanges
         end
         local groups,index=right,rightIndex
         if def.scope=="N" then groups,index=left,leftIndex end
@@ -341,7 +365,7 @@ function S.Groups(item,entry)
         local dpsTitle="tips."..class:lower()..".dps.master"
         for _,def in ipairs(dps) do
             local display=def
-            if self or class == "WARRIOR" or class == "DEATHKNIGHT" then
+            if self or class == "WARRIOR" or class == "DEATHKNIGHT" or class == "HUNTER" then
                 display={id=def.id,name=def.name,scope=def.scope}
                 if auditedClass then
                     display.route,display.strictAck = "strategy",true
@@ -490,8 +514,8 @@ function S.Toggle(item, entry, id, wasActive)
     local bridge, comm = MultiBot.bridge, MultiBot.Comm
     local k, now = key(item), GetTime()
     local p = {name=item.name, self=isSelf(item), bridge=bridge, generation=bridge.connectionGeneration,
-        def=def, expected=not wasActive, before=entry, deadline=now+15}
-    local change = (wasActive and "-" or "+") .. def.name
+        def=def, expected=def.selectChanges ~= nil or not wasActive, before=entry, deadline=now+15}
+    local change = def.selectChanges or ((wasActive and "-" or "+") .. def.name)
     pending[k],messages[k] = p,nil
     local function confirm()
         if pending[k] ~= p then return end

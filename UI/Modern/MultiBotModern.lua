@@ -657,6 +657,14 @@ local tools={
         return not selfBot and bridge.connected==true and type(MultiBot.OpenBotTrainer)=="function"
             and type(comm.RequestTrainer)=="function" and type(comm.RunTrainerLearn)=="function"
     end,run=function(item) return MultiBot.OpenBotTrainer(item.name) end},
+    {id="hunterpet",icon="ability_hunter_beasttaming",section="person",botOnly=true,
+        labelKey="modern.hunter_pet_title",visible=function(item)
+            return item and tostring(item.button.class or ""):upper()=="HUNTER"
+        end,available=function(selfBot,bridge,comm,item)
+            local quick=MultiBot.HunterQuick
+            return not selfBot and bridge.connected==true and (bridge.hunterPetManageCapable==true or bridge.hunterPetControlCapable==true)
+                and quick and type(quick.CanTarget)=="function" and quick:CanTarget(item.name)
+        end,run=function(item) return MultiBot.HunterQuick:OpenCard(item.name) end},
     {id="inventory",icon="inv_misc_bag_08",section="equipment",botOnly=true,available=function(selfBot,bridge,comm)
         return not selfBot and type(MultiBot.RequestBotInventory)=="function"
     end,run=function(item)
@@ -696,7 +704,7 @@ local toolById={}
 for _,tool in ipairs(tools) do toolById[tool.id]=tool end
 
 local function toolAvailable(tool,item,roster)
-    if not item or not tool or (isSelf(item) and (tool.botOnly or tool.id=="character" or tool.id=="wipe")) then return false end
+    if not item or not tool or (tool.visible and not tool.visible(item)) or (isSelf(item) and (tool.botOnly or tool.id=="character" or tool.id=="wipe")) then return false end
     local lifecycle=Modern.ReadLifecycle(item,roster)
     if lifecycle~="online" and lifecycle~="self_active" then return false end
     local bridge,comm=MultiBot.bridge,MultiBot.Comm
@@ -1265,7 +1273,7 @@ local function refresh(offset)
     elseif showingTools then
         for _,tool in ipairs(tools) do
             local button=card.toolButtons[tool.id]
-            if isSelf(item) and (tool.botOnly or tool.id=="character" or tool.id=="wipe") then button:Hide()
+            if (tool.visible and not tool.visible(item)) or (isSelf(item) and (tool.botOnly or tool.id=="character" or tool.id=="wipe")) then button:Hide()
             else
                 button:Show()
                 local pending=item and pendingTool(item.name,tool.id)
@@ -1440,7 +1448,7 @@ local function createCard()
     c.tools=W.Panel(window,12,-206,536,286)
     c.toolButtons={}
     local positions={person={12,-8},equipment={12,-108},maintenance={12,-208}}
-    local slots={character={12,-33},spellbook={272,-33},trainer={12,-69},
+    local slots={character={12,-33},spellbook={272,-33},trainer={12,-69},hunterpet={272,-69},
         inventory={12,-133},outfits={272,-133},autogear={12,-169},enchant={272,-169},
         maintenance={12,-233},wipe={272,-233}}
     local sections={"person","equipment","maintenance"}
