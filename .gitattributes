@@ -1,0 +1,3 @@
+# Keep Lua text files in LF, matching .editorconfig, including on Windows.
+# Retain automatic text detection so binary files are not normalized.
+*.lua text=auto eol=lf
