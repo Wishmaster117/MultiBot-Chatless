@@ -2678,13 +2678,37 @@ state.spellbookIgnoreCapable = false
   return true
 end
 
-function Comm.RequestBotDetail(name)
+-- Explicit mutations always request a fresh DETAIL. Optional profile
+-- reconciliation may reuse a recent in-flight request for the same bot.
+-- This is request tracking only; never overwrite authoritative DETAIL data.
+function Comm.RequestBotDetail(name, coalesce)
   name = trim(name)
   if name == "" then
     return false
   end
 
-  return Comm.Send("GET", "DETAIL~" .. name)
+  local state = ensureBridgeState()
+  if coalesce and not state.connected then return false end
+  if state.detailRefreshGeneration ~= state.connectionGeneration
+      or type(state.detailRefreshRequests) ~= "table" then
+    state.detailRefreshGeneration = state.connectionGeneration
+    state.detailRefreshRequests = {}
+  end
+  local now = safeNow()
+  local pending = state.detailRefreshRequests
+  for key, sentAt in pairs(pending) do
+    if type(sentAt) ~= "number" or sentAt > now or now - sentAt >= 3 then
+      pending[key] = nil
+    end
+  end
+  local key = string.lower(name)
+  if coalesce and pending[key] then return true end
+
+  local sent = Comm.Send("GET", "DETAIL~" .. name)
+  if sent and (pending[key] or countTableEntries(pending) < 64) then
+    pending[key] = now
+  end
+  return sent
 end
 
 function Comm.RequestLootAdvice(token, slot, id)
@@ -10274,6 +10298,10 @@ function Comm.ApplyBotDetailPayload(payload)
   end
 
   state.details[key] = detail
+  if state.detailRefreshGeneration == state.connectionGeneration
+      and type(state.detailRefreshRequests) == "table" then
+    state.detailRefreshRequests[key] = nil
+  end
 
   if MultiBot.ApplyBridgeBotDetail then
     MultiBot.ApplyBridgeBotDetail(detail)
@@ -12082,6 +12110,10 @@ function Comm.HandleBotMaintenanceAddonMessage(opcode, payload, state)
   state.connected = true
   state.lastError = status == "OK" and nil or ("BOT_MAINTENANCE_" .. reason)
   debugPrint("ADDON:RX", "BOT_MAINTENANCE_ACK", token, botName, status, reason)
+
+  -- Maintenance may allocate talents, regardless of which UI sent it.
+  -- ACK is already correlated with the original target and consumed once.
+  if status == "OK" then Comm.RequestBotDetail(botName) end
 
   if type(pending.callback) == "function" then
     pending.callback({

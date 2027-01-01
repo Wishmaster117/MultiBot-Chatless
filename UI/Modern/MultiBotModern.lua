@@ -882,6 +882,21 @@ local function loadProfiles(record)
             record.slot=slot
             if result.match then markProfileExactMatches(record,result.match)
             else markProfilePointMatches(record,result.points) end
+            -- The profile response is correlated by Comm and profileTarget.
+            -- Ask for a fresh DETAIL only if the active points differ from
+            -- the header, or it is missing. Do not copy partial snapshot data
+            -- into the shared DETAIL cache or add a periodic request.
+            local points=result.points
+            if type(points)=="table" then
+                local a,b,c=talentPoint(points[1]),talentPoint(points[2]),talentPoint(points[3])
+                if a and b and c and a+b+c<=71 then
+                    local summary=Modern.ReadTalentSummary(item)
+                    if (not summary or summary.points~=string.format("%02d/%02d/%02d",a,b,c))
+                        and type(MultiBot.Comm.RequestBotDetail)=="function" then
+                        MultiBot.Comm.RequestBotDetail(item.name,true)
+                    end
+                end
+            end
             record.status=#record.rows>0 and "profile_choose" or "profile_empty"
         end
         drawProfiles(record)
