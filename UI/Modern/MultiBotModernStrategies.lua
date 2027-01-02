@@ -262,6 +262,18 @@ local function hunterRule(class, data)
     return false
 end
 
+-- UI-06D: the Bridge resolves the Legacy DPS alias to combat/assassin.
+-- Only native assist siblings are exclusive. Stealth (N), stealthed (C)
+-- and boost are separate strategies; Legacy button greying is not a mutation.
+local function rogueRule(class, data)
+    if class ~= "ROGUE" then return false end
+    local name,scope = data[3],data[2]
+    if scope == "N" then return name == "stealth" end
+    if scope ~= "C" then return false end
+    if assistNames[name] then return true,assistNames end
+    return name == "dps" or name == "stealthed" or name == "boost"
+end
+
 local function isSelf(item)
     local player = UnitName("player")
     return item and type(player) == "string" and string.lower(item.name) == string.lower(player)
@@ -338,7 +350,7 @@ function S.Groups(item,entry)
             addGroup(right,rightIndex,"modern.group_combat",def)
         end
     end
-    local auditedClass = class == "PALADIN" or class == "WARRIOR" or class == "DEATHKNIGHT" or class == "HUNTER"
+    local auditedClass = class == "PALADIN" or class == "WARRIOR" or class == "DEATHKNIGHT" or class == "HUNTER" or class == "ROGUE"
     if not self and not auditedClass then
         for _,def in ipairs(roles) do addGroup(right,rightIndex,"modern.group_role",def) end
     end
@@ -351,6 +363,7 @@ function S.Groups(item,entry)
         if class == "WARRIOR" then enabled,family = warriorRule(class,data) end
         if class == "DEATHKNIGHT" then enabled,family = deathKnightRule(class,data) end
         if class == "HUNTER" then enabled,family,selectChanges = hunterRule(class,data) end
+        if class == "ROGUE" then enabled,family = rogueRule(class,data) end
         if enabled then
             def.route,def.strictAck,def.exclusiveFamily = "strategy",true,family
             def.selectChanges = selectChanges
@@ -365,7 +378,7 @@ function S.Groups(item,entry)
         local dpsTitle="tips."..class:lower()..".dps.master"
         for _,def in ipairs(dps) do
             local display=def
-            if self or class == "WARRIOR" or class == "DEATHKNIGHT" or class == "HUNTER" then
+            if self or class == "WARRIOR" or class == "DEATHKNIGHT" or class == "HUNTER" or class == "ROGUE" then
                 display={id=def.id,name=def.name,scope=def.scope}
                 if auditedClass then
                     display.route,display.strictAck = "strategy",true
